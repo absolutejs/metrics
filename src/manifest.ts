@@ -22,7 +22,11 @@ export const manifest = defineManifest<MetricsPluginOptions, MetricsRegistry>()(
 		},
 		requires: {
 			peers: [
-				{ name: 'elysia', range: '>=1.4.29 <2', reason: 'plugin host' }
+				{
+					name: 'elysia',
+					range: '^2.0.0-beta.6',
+					reason: 'plugin host'
+				}
 			]
 		},
 		settings: Type.Object({

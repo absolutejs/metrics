@@ -178,3 +178,76 @@ conventions.)
 BSL-1.1 with named carveout against hosted observability platforms
 (Datadog, Grafana Cloud, New Relic, etc.). Change date: 2030-05-31
 (Apache 2.0).
+
+## Compute pools
+
+With `@absolutejs/compute` 0.3 or later, register one collector per pool.
+Use the same worker pool for your HTTP routes and Queue handlers. A pool
+with metrics disabled reports gauges only. Add a static pool label when
+registering multiple pools in one process.
+
+```ts
+import { createPool } from '@absolutejs/compute';
+import { createMetricsRegistry, metricsPlugin } from '@absolutejs/metrics';
+import { computeCollector } from '@absolutejs/metrics/compute';
+import { Elysia } from 'elysia';
+
+const pool = createPool({
+    maxWorkers: 2,
+    reserveForeground: 'auto',
+    metrics: true
+});
+const registry = createMetricsRegistry();
+registry.register('reports', computeCollector(pool.metrics, {
+    labels: { pool: 'reports' }
+}));
+const token = process.env.METRICS_TOKEN?.trim();
+if (!token) throw new Error('Set METRICS_TOKEN before exposing metrics');
+const app = new Elysia().use(await metricsPlugin({
+    registry,
+    authorize: request => request.headers.get('authorization') === 'Bearer ' + token
+}));
+```
+
+Scrape `GET /metrics` with a bearer token over a private or TLS-protected
+connection. The collector uses fixed `workload` and `outcome` labels.
+Keep request data out of static labels. Register the Queue collector
+separately for job activity and retries. Compute sees only work
+submitted to this pool.
+
+### Check your reservation
+
+Average fraction of available slots occupied over five minutes per pool
+and scrape target, including worker startup and transport. Exclude pools
+with zero capacity. This measures wall time in occupied slots.
+
+```promql
+sum without (workload) (rate(abs_compute_busy_seconds_total[5m]))
+  / (abs_compute_capacity > 0)
+```
+
+Foreground p99 seconds waiting for a worker. Replace `queue` with
+`execution` for handler wall time or `total` for end-to-end call time.
+Queue observations include cancelled waits. Handler observations require
+a reply. Total includes admission failures, so check the counters too.
+
+```promql
+histogram_quantile(0.99,
+  sum by (job, instance, pool, le) (
+    rate(abs_compute_queue_seconds_bucket{workload="foreground"}[5m])
+  )
+)
+```
+
+```promql
+avg_over_time(abs_compute_reservation_blocked[5m])
+```
+
+This last query shows the fraction of scrapes when background work was
+waiting despite a free slot. If it stays high and foreground waits are low,
+try a smaller reservation under representative load. If foreground waits
+rise with both slots occupied, compare a larger reservation or a separate
+pool. Check `abs_compute_tasks_total` for OVERLOADED, TIMEOUT and NO_CAPACITY.
+A full shared pending queue can reject calls even when a reservation exists.
+Scrape gauges can miss short bursts. Compare latency histograms and rejection
+rates before changing concurrency.

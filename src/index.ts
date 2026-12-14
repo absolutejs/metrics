@@ -253,9 +253,15 @@ export type MetricsPluginOptions = {
  * Async-by-construction so we can dynamically import Elysia (avoids
  * pulling it into bundles that don't need HTTP exposure).
  */
-export const metricsPlugin = async (
+export function metricsPlugin(
+	options: MetricsPluginOptions & { makeElysia?: undefined }
+): Promise<import('elysia').Elysia>;
+export function metricsPlugin(
 	options: MetricsPluginOptions
-): Promise<ElysiaLike> => {
+): Promise<ElysiaLike>;
+export async function metricsPlugin(
+	options: MetricsPluginOptions
+): Promise<ElysiaLike> {
 	const path = options.path ?? '/metrics';
 	let app: ElysiaLike;
 	if (options.makeElysia !== undefined) {
@@ -297,7 +303,7 @@ export const metricsPlugin = async (
 		}
 	});
 	return app;
-};
+}
 
 // =============================================================================
 // Helpers re-exported for collector authors

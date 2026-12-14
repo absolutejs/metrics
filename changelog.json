@@ -5,6 +5,23 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Expose Compute pool utilization, foreground reservation pressure, task outcomes and latency histograms through @absolutejs/metrics/compute."
+				},
+				{
+					"kind": "fixed",
+					"summary": "Preserve the Elysia instance type when installing the default metrics plugin and match the manifest to the Elysia peer range.",
+					"symbols": [
+						"metricsPlugin"
+					]
+				}
+			],
+			"date": "2026-12-14",
+			"version": "0.5.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Builds its manifest with typebox 1.x, which @absolutejs/manifest 0.10 requires; with @sinclair/typebox, tools were refused when called",
 					"symbols": [
