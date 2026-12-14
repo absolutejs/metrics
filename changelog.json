@@ -6,6 +6,20 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "Add an opt-in Compute dashboard with an authenticated data feed, per-pool history, latency percentiles and capacity guidance.",
+					"symbols": [
+						"metricsPlugin",
+						"MetricsPluginOptions"
+					]
+				}
+			],
+			"date": "2026-12-14",
+			"version": "0.6.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"summary": "Expose Compute pool utilization, foreground reservation pressure, task outcomes and latency histograms through @absolutejs/metrics/compute."
 				},
 				{

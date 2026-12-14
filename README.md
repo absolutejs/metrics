@@ -251,3 +251,49 @@ pool. Check `abs_compute_tasks_total` for OVERLOADED, TIMEOUT and NO_CAPACITY.
 A full shared pending queue can reject calls even when a reservation exists.
 Scrape gauges can miss short bursts. Compare latency histograms and rejection
 rates before changing concurrency.
+
+### Live Compute dashboard
+
+Enable the dashboard on the same Elysia plugin that serves Prometheus.
+Register `computeCollector(pool.metrics, { labels: { pool: 'api' } })`
+as above, with a different static pool label per pool. Set `metrics: true`
+on each pool to include timings.
+
+```ts
+const token = process.env.METRICS_TOKEN?.trim();
+const plugin = await metricsPlugin({
+    registry,
+    computeDashboard: !!token,
+    authorize: request => !!token &&
+        request.headers.get('authorization') === 'Bearer ' + token
+});
+```
+
+Visit `/metrics/compute` over HTTPS or loopback. Enter the token in the
+page, never in the URL. The sign-in shell is public. The data endpoint
+at `/metrics/compute/data` uses the same authorization as the scrape.
+A custom scrape path replaces the `/metrics` prefix. The dashboard is off
+by default and requires an authorization callback. The built-in client
+uses bearer authentication. Disconnect or reload to forget the token.
+
+![Compute dashboard with synthetic foreground and background work](docs/compute-dashboard.png)
+
+[Phone view](docs/compute-dashboard-mobile.png). Screenshots use local
+tasks with synthetic delays. They illustrate the UI and are not benchmarks.
+
+Each connected tab collects the registry every five seconds. The feed only
+includes Compute numbers and pool names. History stays in memory for up to
+five minutes. A server change, counter reset, changed reservation or gap
+over 15 seconds starts a new window. Use a sticky target for a replicated
+service and Prometheus for fleet history. Pause to stop polling.
+
+- Utilization uses busy slot seconds divided by capacity and elapsed time.
+- The latency chart shows interval p95. The table estimates p50, p95 and p99
+  from cumulative bucket differences over the selected window. Values beyond
+  the last finite bucket appear as a lower bound in the table and a gap on
+  the chart. No observations produce a dash.
+- Guidance flags errors and zero capacity immediately. After 30 seconds,
+  sustained foreground waits with at least 80% slot utilization suggest
+  testing lower Queue concurrency. If at least half the samples show free
+  reserved capacity blocking work, check foreground demand before reducing
+  the reservation. These are heuristics. No settings are changed.

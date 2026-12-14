@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width,initial-scale=1" />
+		<title>Compute · AbsoluteJS</title>
+		<style nonce="__NONCE__">
+			* {
+				box-sizing: border-box;
+			}
+			:root {
+				color-scheme: dark;
+				--bg: #0b1017;
+				--card: #111923;
+				--rule: #263241;
+				--muted: #9cacc0;
+				--mint: #56e2c2;
+				--iris: #b49bff;
+				--amber: #ffc982;
+			}
+			body {
+				margin: 0;
+				background: var(--bg);
+				color: #edf3fa;
+				font:
+					14px/1.5 system-ui,
+					sans-serif;
+				font-variant-numeric: tabular-nums;
+			}
+			header {
+				border-bottom: 1px solid var(--rule);
+				background: #0e151e;
+			}
+			main,
+			nav {
+				width: min(1160px, 93%);
+				margin: auto;
+			}
+			nav,
+			.flex,
+			.line,
+			form,
+			.legend {
+				display: flex;
+				align-items: center;
+				gap: 12px;
+			}
+			nav {
+				height: 66px;
+			}
+			nav strong {
+				font-size: 17px;
+				letter-spacing: -0.4px;
+			}
+			nav span {
+				color: var(--muted);
+			}
+			svg {
+				color: var(--mint);
+			}
+			.space {
+				flex: 1;
+			}
+			.line {
+				justify-content: space-between;
+				flex-wrap: wrap;
+			}
+			main {
+				padding: 32px 0;
+			}
+			h1,
+			h2,
+			p {
+				margin: 0;
+			}
+			h1 {
+				font-size: 30px;
+				letter-spacing: -1px;
+				font-weight: 630;
+			}
+			h2 {
+				font-size: 16px;
+				font-weight: 590;
+				letter-spacing: -0.2px;
+			}
+			small,
+			p,
+			.legend,
+			label {
+				color: var(--muted);
+				font-size: 13px;
+			}
+			p {
+				margin-top: 5px;
+			}
+			input,
+			select,
+			button {
+				font: inherit;
+				color: inherit;
+				border: 1px solid #344355;
+				background: #16212e;
+				padding: 8px 13px;
+				border-radius: 7px;
+			}
+			button,
+			select {
+				cursor: pointer;
+			}
+			button:hover {
+				border-color: var(--mint);
+			}
+			button:disabled {
+				opacity: 0.5;
+				cursor: wait;
+			}
+			button.primary {
+				background: var(--mint);
+				color: #082422;
+				font-weight: 650;
+			}
+			[hidden] {
+				display: none !important;
+			}
+			#login {
+				max-width: 450px;
+				margin: 9vh auto;
+				padding: 32px;
+			}
+			form {
+				flex-direction: column;
+				align-items: stretch;
+				margin-top: 24px;
+			}
+			input {
+				width: 100%;
+			}
+			article,
+			.tile,
+			aside,
+			#login {
+				border: 1px solid var(--rule);
+				background: var(--card);
+				border-radius: 13px;
+				padding: 20px;
+				min-width: 0;
+			}
+			#status {
+				font-size: 12px;
+				letter-spacing: 0.4px;
+			}
+			#status.live {
+				color: var(--mint);
+			}
+			#status.warn,
+			#error,
+			.warn {
+				color: var(--amber);
+			}
+			#status:before,
+			.dot:before {
+				content: '';
+				display: inline-block;
+				width: 7px;
+				height: 7px;
+				border-radius: 50%;
+				margin-right: 7px;
+				background: currentColor;
+				vertical-align: 1px;
+			}
+			.tiles,
+			.grid {
+				display: grid;
+				gap: 16px;
+				margin-top: 20px;
+				grid-template-columns: repeat(4, minmax(0, 1fr));
+			}
+			.grid {
+				grid-template-columns: repeat(2, minmax(0, 1fr));
+				margin-top: 16px;
+			}
+			.tile b {
+				display: block;
+				font-size: 29px;
+				font-weight: 560;
+				margin: 6px 0;
+				letter-spacing: -1px;
+			}
+			.tile small {
+				display: block;
+			}
+			.legend {
+				margin: 15px 0;
+				flex-wrap: wrap;
+			}
+			.fg {
+				color: var(--mint);
+			}
+			.bg {
+				color: var(--iris);
+			}
+			canvas {
+				width: 100%;
+				height: 201px;
+				display: block;
+			}
+			aside {
+				margin-top: 16px;
+				background: #102523;
+				border-color: #22534b;
+				display: flex;
+				gap: 14px;
+			}
+			aside strong {
+				color: var(--mint);
+				font-size: 15px;
+			}
+			aside p {
+				color: #bfddd8;
+			}
+			table {
+				width: 100%;
+				border-collapse: collapse;
+				margin-top: 12px;
+			}
+			th,
+			td {
+				text-align: right;
+				padding: 10px 1px;
+				border-top: 1px solid var(--rule);
+				font-size: 13px;
+			}
+			th {
+				color: var(--muted);
+				font-weight: 500;
+			}
+			th:first-child,
+			td:first-child {
+				text-align: left;
+			}
+			footer {
+				margin-top: 16px;
+				color: var(--muted);
+				font-size: 12px;
+			}
+			#message {
+				color: var(--amber);
+				margin-top: 16px;
+			}
+			.stack {
+				display: grid;
+				gap: 4px;
+			}
+			.controls {
+				flex-wrap: wrap;
+			}
+			.chart-title {
+				min-height: 39px;
+			}
+			article {
+				overflow-x: auto;
+			}
+			#pool {
+				max-width: 250px;
+			}
+			@media (max-width: 880px) {
+				.tiles {
+					grid-template-columns: 1fr 1fr;
+				}
+				.grid {
+					grid-template-columns: 1fr;
+				}
+				.line {
+					gap: 12px;
+				}
+				main {
+					padding: 20px 0;
+				}
+				nav span.brand {
+					display: none;
+				}
+			}
+			@media (max-width: 540px) {
+				nav {
+					gap: 8px;
+				}
+				nav strong {
+					font-size: 15px;
+				}
+				.tiles,
+				.grid {
+					gap: 9px;
+				}
+				.tile,
+				article {
+					padding: 13px;
+				}
+				.tile b {
+					font-size: 23px;
+				}
+				td,
+				th {
+					font-size: 11px;
+				}
+				#login {
+					padding: 22px;
+				}
+				h1 {
+					font-size: 24px;
+				}
+				select,
+				button {
+					padding: 7px 9px;
+					font-size: 12px;
+				}
+				#pool {
+					max-width: 155px;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<header>
+			<nav>
+				<svg
+					width="29"
+					height="28"
+					viewBox="0 0 30 28"
+					fill="none"
+					aria-hidden="true"
+				>
+					<path
+						d="M2 25 15 3l13 22h-8l-5-9-5 9Z"
+						stroke="currentColor"
+						stroke-width="2.5"
+						stroke-linejoin="round"
+					/></svg
+				><strong>AbsoluteJS</strong
+				><span class="brand">/ &nbsp; Compute</span>
+				<div class="space"></div>
+				<span id="status" role="status">Offline</span
+				><button id="logout" hidden>Disconnect</button>
+			</nav>
+		</header>
+		<main>
+			<section id="login">
+				<h1>Compute dashboard</h1>
+				<p>
+					Connect to this application's worker pools to see latency,
+					utilization and capacity guidance.
+				</p>
+				<form id="connect" autocomplete="off">
+					<label for="token">Metrics bearer token</label
+					><input
+						type="password"
+						id="token"
+						placeholder="METRICS_TOKEN"
+						autocomplete="off"
+						required
+					/><button class="primary" id="submit">Connect</button>
+				</form>
+				<p id="error" role="alert"></p>
+				<p>
+					The token stays in this tab's memory until you disconnect or
+					reload.
+				</p>
+			</section>
+			<section id="dashboard" hidden>
+				<div class="line">
+					<div>
+						<h1>Worker pools</h1>
+						<p id="scope"></p>
+					</div>
+					<div class="flex controls">
+						<label for="pool">Pool</label
+						><select id="pool"></select
+						><select id="window" aria-label="Time range">
+							<option value="60">Last minute</option>
+							<option value="300" selected>
+								Last 5 min
+							</option></select
+						><button id="pause">Pause</button>
+					</div>
+				</div>
+				<div id="message" role="alert" hidden></div>
+				<div id="panels">
+					<div class="tiles">
+						<div class="tile">
+							<small>Slot utilization</small><b id="util">—</b
+							><small id="busy"></small>
+						</div>
+						<div class="tile">
+							<small>Active / capacity</small><b id="active">—</b
+							><small id="reserve"></small>
+						</div>
+						<div class="tile">
+							<small>Pending tasks</small><b id="pending">—</b
+							><small id="waiting"></small>
+						</div>
+						<div class="tile">
+							<small>Completions / s</small><b id="rate">—</b
+							><small id="outcomes"></small>
+						</div>
+					</div>
+					<div class="grid">
+						<article>
+							<div class="line chart-title">
+								<h2>Worker utilization</h2>
+							</div>
+							<div class="legend">
+								<span class="fg dot">Foreground</span
+								><span class="bg dot">Background</span>
+								<div class="space"></div>
+								Share of slots
+							</div>
+							<canvas
+								id="useChart"
+								aria-label="Worker utilization by workload over time"
+								role="img"
+							></canvas>
+						</article>
+						<article>
+							<div class="line">
+								<h2>Latency</h2>
+								<select id="phase" aria-label="Latency phase">
+									<option value="queue">Queue wait</option>
+									<option value="execution">Execution</option>
+									<option value="total">End to end</option>
+								</select>
+							</div>
+							<div class="legend">
+								<span class="fg dot">Foreground</span
+								><span class="bg dot">Background</span>
+								<div class="space"></div>
+								p95 · ms
+							</div>
+							<canvas
+								id="latChart"
+								aria-label="95th percentile latency by workload over time"
+								role="img"
+							></canvas>
+						</article>
+					</div>
+					<aside>
+						<div>
+							<strong id="advice"></strong>
+							<p id="detail"></p>
+						</div>
+					</aside>
+					<div class="grid">
+						<article>
+							<h2>Latency percentiles</h2>
+							<p id="phaseTitle"></p>
+							<table>
+								<thead>
+									<tr>
+										<th>Workload</th>
+										<th>Count</th>
+										<th>p50</th>
+										<th>p95</th>
+										<th>p99</th>
+									</tr>
+								</thead>
+								<tbody id="latencies"></tbody>
+							</table>
+						</article>
+						<article>
+							<h2>Task outcomes</h2>
+							<p>Calls settled in the selected window</p>
+							<table>
+								<thead>
+									<tr>
+										<th>Workload</th>
+										<th>Done</th>
+										<th>Rejected</th>
+										<th>Timeout</th>
+										<th>Failed</th>
+										<th>Aborted</th>
+									</tr>
+								</thead>
+								<tbody id="calls"></tbody>
+							</table>
+						</article>
+					</div>
+					<footer>
+						Utilization measures occupied slot time, including I/O.
+						Percentiles are histogram estimates. Charts use
+						consecutive samples. Tables use the full visible window.
+						A dash means no measurement.
+					</footer>
+				</div>
+			</section>
+		</main>
+		<script type="module" nonce="__NONCE__">
+			__SCRIPT__;
+		</script>
+	</body>
+</html>

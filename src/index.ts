@@ -1,3 +1,4 @@
+import { computeFrames, computePage } from './dashboard';
 /**
  * @absolutejs/metrics — Prometheus / OpenMetrics exposure for the
  * AbsoluteJS substrate.
@@ -230,6 +231,8 @@ type ElysiaLike = {
 
 export type MetricsPluginOptions = {
 	registry: MetricsRegistry;
+	/** Serve a Compute dashboard at <path>/compute. Requires authorize. */
+	computeDashboard?: boolean;
 	/** Default `'/metrics'`. */
 	path?: string;
 	/**
@@ -272,7 +275,7 @@ export async function metricsPlugin(
 		};
 		app = new mod.Elysia({ name: '@absolutejs/metrics' });
 	}
-	app.get(path, async ({ request }) => {
+	const authorize = async (request: Request) => {
 		if (
 			options.authorize !== undefined &&
 			!(await options.authorize(request))
@@ -284,6 +287,35 @@ export async function metricsPlugin(
 						status: 401
 					});
 		}
+		return undefined;
+	};
+	if (options.computeDashboard) {
+		if (!options.authorize)
+			throw new Error('Compute dashboard requires authorize');
+		const base = path.replace(/\/$/, '') + '/compute';
+		const instance = crypto.randomUUID();
+		app.get(base, () => computePage());
+		app.get(base + '/data', async ({ request }) => {
+			const denied = await authorize(request);
+			if (denied) return denied;
+			const headers = { 'cache-control': 'no-store' };
+			try {
+				const pools = computeFrames(await options.registry.collect());
+				return Response.json(
+					{ instance, at: performance.now(), pools },
+					{ headers }
+				);
+			} catch {
+				return new Response(
+					'Cannot collect Compute metrics. Check collectors and unique pool labels.',
+					{ status: 503, headers }
+				);
+			}
+		});
+	}
+	app.get(path, async ({ request }) => {
+		const denied = await authorize(request);
+		if (denied) return denied;
 		try {
 			const body = await options.registry.render();
 			return new Response(body, {
