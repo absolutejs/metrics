@@ -36,12 +36,20 @@ export function computeFrames(samples: MetricSample[]) {
 		const workload = labels?.workload;
 		let key: string;
 		if (
-			/^(capacity|workers|retiring|pending_limit|reserved|reservation_blocked|closed|timings_enabled)$/.test(
+			/^(capacity|workers|retiring|pending_limit|reserved|reservation_blocked|closed|timings_enabled|process_monitoring)$/.test(
 				field
 			)
 		)
 			key = field;
-		else {
+		else if (
+			/^process_(state|starts_total|unexpected_exits_total|restarts_total|cpu_seconds|resident_memory_bytes|sample_age_seconds)$/.test(
+				field
+			)
+		) {
+			const slot = labels?.process_slot;
+			if (!slot || !/^(0|[1-9]\d{0,9})$/.test(slot)) continue;
+			key = 'slot.' + slot + '.' + field.slice('process_'.length);
+		} else {
 			if (workload !== 'foreground' && workload !== 'background')
 				continue;
 			key = workload + '.' + field;

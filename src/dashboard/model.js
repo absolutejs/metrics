@@ -143,3 +143,45 @@ export function advice(rows) {
 		'No sustained pressure detected in this window. Compare queue p95 to your latency target before changing the pool.'
 	];
 }
+
+// Two adjacent samples of the same child are required for a CPU rate.
+// A portable worker may be reporting the same old measurement twice.
+export function processRows(rows) {
+	const now = rows.at(-1),
+		prev = rows.at(-2);
+	const names = [
+		'Stopped',
+		'Starting',
+		'Idle',
+		'Foreground',
+		'Background',
+		'Retiring'
+	];
+	return Object.keys(now.v)
+		.filter((k) => /^slot\.\d+\.state$/.test(k))
+		.map((k) => {
+			const prefix = k.slice(0, -5);
+			const get = (field) => now.v[prefix + field];
+			const old = (field) => prev?.v[prefix + field];
+			const elapsed =
+				(now.at - prev?.at) / 1000 -
+				get('sample_age_seconds') +
+				old('sample_age_seconds');
+			const cpu = get('cpu_seconds') - old('cpu_seconds');
+			const same =
+				prev &&
+				prev.instance === now.instance &&
+				get('starts_total') === old('starts_total');
+			return {
+				slot: Number(k.split('.')[1]),
+				state: names[get('state')] ?? '—',
+				rss: get('resident_memory_bytes') / 1048576,
+				cpu: same && elapsed > 0.1 && cpu >= 0 ? cpu / elapsed : null,
+				seconds: get('cpu_seconds'),
+				age: get('sample_age_seconds'),
+				exits: get('unexpected_exits_total'),
+				restarts: get('restarts_total')
+			};
+		})
+		.sort((a, b) => a.slot - b.slot);
+}

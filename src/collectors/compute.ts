@@ -14,7 +14,16 @@ type Workload = {
 	totalSeconds: HistogramSnapshot;
 };
 
-/** Structural subset of @absolutejs/compute 0.3 pool.metrics(). */
+const states = [
+	'stopped',
+	'starting',
+	'idle',
+	'foreground',
+	'background',
+	'retiring'
+] as const;
+
+/** Structural subset of pool.metrics(), including optional process samples. */
 export type ComputeMetricsShape = {
 	limit: number;
 	workers: number;
@@ -27,6 +36,14 @@ export type ComputeMetricsShape = {
 	backgroundActive: number;
 	backgroundPending: number;
 	reservationBlocked: boolean;
+	processes?: readonly {
+		slot: number;
+		state: (typeof states)[number];
+		starts: number;
+		unexpectedExits: number;
+		restarts: number;
+		usage?: { rssBytes: number; cpuSeconds: number; ageSeconds: number };
+	}[];
 	timings?: {
 		foreground: Workload;
 		background: Workload;
@@ -55,12 +72,8 @@ export function computeCollector(
 		const add = (name: string, value: number, help: string) =>
 			samples.push(gauge('abs_compute_' + name, value, { labels, help }));
 		add('capacity', m.limit, 'Worker capacity for this process');
-		add(
-			'workers',
-			m.workers,
-			'Live worker threads including retiring threads'
-		);
-		add('retiring', m.retiring, 'Threads awaiting exit');
+		add('workers', m.workers, 'Live workers including retiring workers');
+		add('retiring', m.retiring, 'Workers awaiting exit');
 		add(
 			'pending_limit',
 			m.maxPending,
@@ -82,6 +95,75 @@ export function computeCollector(
 			Number(!!m.timings),
 			'Task outcome and timing collection is enabled'
 		);
+		if (m.processes) {
+			if (Object.hasOwn(labels, 'process_slot'))
+				throw new Error(
+					'[metrics] reserved compute label process_slot'
+				);
+			add('process_monitoring', 1, 'Per-slot process monitoring enabled');
+			for (const proc of m.processes) {
+				if (
+					!Number.isSafeInteger(proc.slot) ||
+					proc.slot < 0 ||
+					proc.slot >= m.limit ||
+					!states.includes(proc.state)
+				)
+					throw new Error('[metrics] invalid process slot');
+				const group = { ...labels, process_slot: String(proc.slot) };
+				const emit = (
+					name: string,
+					value: number,
+					help: string,
+					kind: typeof gauge = gauge
+				) =>
+					samples.push(
+						kind('abs_compute_process_' + name, value, {
+							labels: group,
+							help
+						})
+					);
+				emit(
+					'state',
+					states.indexOf(proc.state),
+					'0 stopped, 1 starting, 2 idle, 3 foreground, 4 background, 5 retiring'
+				);
+				emit(
+					'starts_total',
+					proc.starts,
+					'Child processes started in this slot',
+					counter
+				);
+				emit(
+					'unexpected_exits_total',
+					proc.unexpectedExits,
+					'Child exits without scheduler retirement',
+					counter
+				);
+				emit(
+					'restarts_total',
+					proc.restarts,
+					'Replacement starts after unexpected exits',
+					counter
+				);
+				if (proc.usage) {
+					emit(
+						'resident_memory_bytes',
+						proc.usage.rssBytes,
+						'Resident memory of this child at last sample'
+					);
+					emit(
+						'cpu_seconds',
+						proc.usage.cpuSeconds,
+						'User and system CPU seconds of the current child since launch'
+					);
+					emit(
+						'sample_age_seconds',
+						proc.usage.ageSeconds,
+						'Seconds since the last resource sample'
+					);
+				}
+			}
+		}
 		for (const workload of ['foreground', 'background'] as const) {
 			const bg = workload === 'background';
 			const group = { ...labels, workload };

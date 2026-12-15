@@ -112,3 +112,33 @@ test('real Elysia authorizes before collecting Compute metrics', async () => {
 	expect(await accept.text()).toContain('abs_compute_reservation_blocked 1');
 	expect(calls).toBe(1);
 });
+
+test('slot labels stay bounded and resource gauges disappear on retirement', async () => {
+	const stopped = {
+		slot: 0,
+		state: 'stopped',
+		starts: 3,
+		restarts: 1,
+		unexpectedExits: 1
+	} as const;
+	const metrics = () => ({ ...pool, processes: [stopped] });
+	const registry = createMetricsRegistry();
+	registry.register(
+		'reports',
+		computeCollector(metrics, { labels: { pool: 'reports' } })
+	);
+	const text = await registry.render();
+	expect(text).toContain(
+		'abs_compute_process_restarts_total{pool="reports",process_slot="0"} 1'
+	);
+	expect(text).not.toContain('abs_compute_process_cpu_seconds');
+	await expect(
+		computeCollector(metrics, { labels: { process_slot: 'other' } })()
+	).rejects.toThrow('reserved');
+	await expect(
+		computeCollector(() => ({
+			...pool,
+			processes: [{ ...stopped, slot: pool.limit }]
+		}))()
+	).rejects.toThrow('invalid process slot');
+});

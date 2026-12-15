@@ -6,6 +6,20 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "Expose Compute child resource samples and lifecycle counters in Prometheus and the authenticated dashboard.",
+					"symbols": [
+						"ComputeMetricsShape",
+						"computeCollector"
+					]
+				}
+			],
+			"date": "2026-12-15",
+			"version": "0.6.1"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"summary": "Add an opt-in Compute dashboard with an authenticated data feed, per-pool history, latency percentiles and capacity guidance.",
 					"symbols": [
 						"metricsPlugin",

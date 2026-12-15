@@ -252,6 +252,24 @@ A full shared pending queue can reject calls even when a reservation exists.
 Scrape gauges can miss short bursts. Compare latency histograms and rejection
 rates before changing concurrency.
 
+### Worker processes
+
+With Compute 0.5.1+ and Metrics 0.6.1+, set `isolation: 'process'` and
+`metrics: true` on the pool above. The same collector and authenticated
+dashboard show one row per occupied or previously used slot.
+`process_slot` is reserved for these series. Each slot keeps three counters
+under `abs_compute_process_` — `starts_total`, `unexpected_exits_total` and
+`restarts_total`. Restarts count replacement launches following unexpected
+exits. Planned retirements, including timeouts, do not inflate them.
+
+The `state` gauge encodes stopped (0), starting (1), idle (2), foreground (3),
+background (4) and retiring (5). `resident_memory_bytes`, `cpu_seconds` and
+`sample_age_seconds` describe the current child when measurable. The CPU
+gauge resets with each new child. The dashboard computes utilization only
+between fresh samples from the same child. 100% corresponds to one core.
+Linux x64 and arm64 with procfs support live readings. On other hosts the
+last reply or startup sample can age while native code runs.
+
 ### Live Compute dashboard
 
 Enable the dashboard on the same Elysia plugin that serves Prometheus.

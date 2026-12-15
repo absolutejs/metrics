@@ -218,6 +218,35 @@
 			aside p {
 				color: #bfddd8;
 			}
+			#processes {
+				margin: 16px 0;
+			}
+			@media (max-width: 720px) {
+				#slotTable thead {
+					position: absolute;
+					clip-path: inset(100%);
+				}
+				#slots tr {
+					display: grid;
+					grid-template-columns: repeat(2, minmax(0, 1fr));
+					gap: 10px 20px;
+					border-top: 1px solid var(--rule);
+					padding: 14px 0;
+				}
+				#slots td {
+					border: 0;
+					padding: 0;
+					text-align: left;
+					font-size: 14px;
+					overflow-wrap: anywhere;
+				}
+				#slots td::before {
+					content: attr(data-heading);
+					display: block;
+					font-size: 12px;
+					color: var(--muted);
+				}
+			}
 			table {
 				width: 100%;
 				border-collapse: collapse;
@@ -447,6 +476,25 @@
 							<p id="detail"></p>
 						</div>
 					</aside>
+					<article id="processes" hidden>
+						<h2>Worker processes</h2>
+						<p id="sampleNote"></p>
+						<table id="slotTable">
+							<thead>
+								<tr>
+									<th>Slot</th>
+									<th>State</th>
+									<th>RSS (MiB)</th>
+									<th>CPU</th>
+									<th>CPU time (s)</th>
+									<th>Sample age (s)</th>
+									<th>Exits</th>
+									<th>Restarts</th>
+								</tr>
+							</thead>
+							<tbody id="slots"></tbody>
+						</table>
+					</article>
 					<div class="grid">
 						<article>
 							<h2>Latency percentiles</h2>

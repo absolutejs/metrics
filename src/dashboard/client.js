@@ -200,6 +200,8 @@ function addRow(id, cells, k) {
 	cells.forEach((value, i) => {
 		const cell = tr.insertCell();
 		cell.textContent = value;
+		if (id === 'slots')
+			cell.dataset.heading = $('slotTable').tHead.rows[0].cells[i].textContent;
 		if (!i) cell.className = k ? 'bg' : 'fg';
 	});
 }
@@ -217,6 +219,33 @@ function render() {
 		first = rows[0],
 		stats = interval(first, end),
 		ready = rows.length > 1 && v.timings_enabled;
+	$('processes').hidden = !v.process_monitoring;
+	$('slots').replaceChildren();
+	if (v.process_monitoring) {
+		const slots = processRows(rows);
+		$('slotTable').hidden = !slots.length;
+		show(
+			'sampleNote',
+			slots.length
+				? 'CPU is measured between samples. 100% uses one core. Exits and restarts count unexpected losses and their replacements since pool creation.'
+				: 'Waiting for the first child process.'
+		);
+		for (const s of slots)
+			addRow(
+				'slots',
+				[
+					String(s.slot),
+					s.state,
+					num(s.rss),
+					pct(s.cpu),
+					num(s.seconds),
+					num(s.age),
+					num(s.exits),
+					num(s.restarts)
+				],
+				s.state === 'Background'
+			);
+	}
 	const phase = $('phase').value;
 	show(
 		'scope',
