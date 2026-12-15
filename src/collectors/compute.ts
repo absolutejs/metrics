@@ -36,6 +36,13 @@ export type ComputeMetricsShape = {
 	backgroundActive: number;
 	backgroundPending: number;
 	reservationBlocked: boolean;
+	processGroup?: {
+		memoryBytes?: number;
+		tasks?: number;
+		oomKills?: number;
+		throttledPeriods?: number;
+		taskRejections?: number;
+	};
 	processes?: readonly {
 		slot: number;
 		state: (typeof states)[number];
@@ -95,6 +102,46 @@ export function computeCollector(
 			Number(!!m.timings),
 			'Task outcome and timing collection is enabled'
 		);
+		if (m.processGroup) {
+			const group = m.processGroup;
+			if (group.memoryBytes !== undefined)
+				add(
+					'group_memory_bytes',
+					group.memoryBytes,
+					'Memory charged to the worker cgroup'
+				);
+			if (group.tasks !== undefined)
+				add(
+					'group_tasks',
+					group.tasks,
+					'Worker cgroup tasks including threads'
+				);
+			for (const [name, value, help] of [
+				[
+					'oom_kills',
+					group.oomKills,
+					'Kernel OOM kills in the worker cgroup'
+				],
+				[
+					'throttled_periods',
+					group.throttledPeriods,
+					'CPU periods throttled in the worker cgroup'
+				],
+				[
+					'task_rejections',
+					group.taskRejections,
+					'Kernel task creation rejections in the worker cgroup'
+				]
+			] as const) {
+				if (value !== undefined)
+					samples.push(
+						counter('abs_compute_group_' + name + '_total', value, {
+							labels,
+							help
+						})
+					);
+			}
+		}
 		if (m.processes) {
 			if (Object.hasOwn(labels, 'process_slot'))
 				throw new Error(

@@ -26,6 +26,14 @@ test('custom-path shell contains no data and protected feed includes only Comput
 	let calls = 0;
 	const source = () => ({
 		limit: 3,
+		processGroup: {
+			memoryBytes: 1048576,
+			tasks: 4,
+			oomKills: 1,
+			throttledPeriods: 12,
+			taskRejections: 0,
+			parent: 'sensitive'
+		},
 		processes: [
 			{
 				slot: 0,
@@ -95,6 +103,11 @@ test('custom-path shell contains no data and protected feed includes only Comput
 			capacity: 3,
 			'foreground.active': 1,
 			process_monitoring: 1,
+			group_memory_bytes: 1048576,
+			group_tasks: 4,
+			group_oom_kills_total: 1,
+			group_throttled_periods_total: 12,
+			group_task_rejections_total: 0,
 			'slot.0.state': 2,
 			'slot.0.resident_memory_bytes': 4096,
 			'slot.0.cpu_seconds': 1,

@@ -267,8 +267,17 @@ background (4) and retiring (5). `resident_memory_bytes`, `cpu_seconds` and
 `sample_age_seconds` describe the current child when measurable. The CPU
 gauge resets with each new child. The dashboard computes utilization only
 between fresh samples from the same child. 100% corresponds to one core.
-Linux x64 and arm64 with procfs support live readings. On other hosts the
-last reply or startup sample can age while native code runs.
+Compute 0.5.2+ supports live samples during synchronous calls on Linux
+with procfs, macOS and Windows. Check the sample age when system access
+is restricted. An unavailable reading can fall back to the last reply.
+
+With Compute process limits and Metrics 0.6.2+, the panel also shows
+Linux cgroup memory and task counts. The `abs_compute_group_` series
+include `memory_bytes` and `tasks` gauges plus `oom_kills_total`,
+`throttled_periods_total` and `task_rejections_total` counters. These cover
+the whole pool and its descendants. A task rejection here means the kernel
+refused a new process or thread. Check `OVERLOADED` for Compute queue
+admission failures. Unavailable controller readings are omitted.
 
 ### Live Compute dashboard
 

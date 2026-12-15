@@ -36,7 +36,7 @@ export function computeFrames(samples: MetricSample[]) {
 		const workload = labels?.workload;
 		let key: string;
 		if (
-			/^(capacity|workers|retiring|pending_limit|reserved|reservation_blocked|closed|timings_enabled|process_monitoring)$/.test(
+			/^(capacity|workers|retiring|pending_limit|reserved|reservation_blocked|closed|timings_enabled|process_monitoring|group_memory_bytes|group_tasks|group_oom_kills_total|group_throttled_periods_total|group_task_rejections_total)$/.test(
 				field
 			)
 		)

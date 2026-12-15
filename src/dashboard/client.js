@@ -201,7 +201,8 @@ function addRow(id, cells, k) {
 		const cell = tr.insertCell();
 		cell.textContent = value;
 		if (id === 'slots')
-			cell.dataset.heading = $('slotTable').tHead.rows[0].cells[i].textContent;
+			cell.dataset.heading =
+				$('slotTable').tHead.rows[0].cells[i].textContent;
 		if (!i) cell.className = k ? 'bg' : 'fg';
 	});
 }
@@ -223,6 +224,18 @@ function render() {
 	$('slots').replaceChildren();
 	if (v.process_monitoring) {
 		const slots = processRows(rows);
+		const group = [
+			['Memory (MiB)', v.group_memory_bytes / 1048576],
+			['OS tasks', v.group_tasks],
+			['Throttled periods', v.group_throttled_periods_total],
+			['OOM kills', v.group_oom_kills_total],
+			['Task rejections', v.group_task_rejections_total]
+		].filter(([, value]) => Number.isFinite(value));
+		$('limits').hidden = !group.length;
+		show(
+			'limits',
+			group.map(([name, value]) => name + ' ' + num(value)).join(' · ')
+		);
 		$('slotTable').hidden = !slots.length;
 		show(
 			'sampleNote',

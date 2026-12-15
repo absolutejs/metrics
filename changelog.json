@@ -6,6 +6,20 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "Report worker cgroup memory, task counts, CPU throttling, OOM kills and task rejections in Prometheus and the dashboard.",
+					"symbols": [
+						"ComputeMetricsShape",
+						"computeCollector"
+					]
+				}
+			],
+			"date": "2026-12-15",
+			"version": "0.6.2"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"summary": "Expose Compute child resource samples and lifecycle counters in Prometheus and the authenticated dashboard.",
 					"symbols": [
 						"ComputeMetricsShape",

@@ -479,6 +479,7 @@
 					<article id="processes" hidden>
 						<h2>Worker processes</h2>
 						<p id="sampleNote"></p>
+						<p id="limits" hidden></p>
 						<table id="slotTable">
 							<thead>
 								<tr>
