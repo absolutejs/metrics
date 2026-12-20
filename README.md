@@ -173,6 +173,44 @@ metrics should use `<app>_<metric>` so they don't collide.
 Counters end in `_total`. Gauges don't. (Per Prometheus naming
 conventions.)
 
+## When a source fails
+
+A source that throws, returns a name Prometheus refuses, or takes longer than 10
+seconds (`createMetricsRegistry({ timeoutMs })`) is left out, and the others
+still render. `abs_metrics_source_up{source="…"}` is 0 for it, so you can alert
+on it. The scrape answers 500 only when every source failed. A source that is
+still busy is never started a second time. `collect()` still throws when any
+source fails.
+
+## Health checks
+
+`@absolutejs/metrics/health` gives a status page its checks, for
+[`@absolutejs/health`](https://github.com/absolutejs/health):
+
+```ts
+import { createHealthChecker } from '@absolutejs/health';
+import { createMetricsHealthChecks } from '@absolutejs/metrics/health';
+
+const checker = createHealthChecker({ checks: createMetricsHealthChecks() });
+```
+
+| Check                       | Warns                                                                                                | Fails                                                       |
+| --------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `metrics_sources`           | 1% of a source's reads failed, or one hasn't finished for a minute (each source is judged by itself) | 3 in a row or half of them; at once for refused credentials |
+| `metrics_collection`        | metrics were collected regularly and then weren't, for 10 times the usual gap and at least 5 minutes | never: it may have been stopped on purpose                  |
+| `metrics_access`            | at least 3 requests were refused and none let in, or `authorize` threw                               | `authorize` threw 3 times in a row or half the time         |
+| `metrics_series`            | two metrics have the same name and labels, or one has no number                                      | never                                                       |
+| `metrics_compute_dashboard` | 1% of the dashboard's reads failed                                                                   | 3 in a row or half of them                                  |
+
+All of them are for the team; `describe` can make one public. Everything records
+as it runs, and quiet is never broken: an app nobody collects metrics from
+passes. Messages never hold the name of a source, metric or label.
+
+Options: `windowMs` (15 min), `failAfter` (3), `warnShare` (0.01),
+`stuckAfterMs` (1 min), `graceMs` (2 min after start, while a failing check
+passes with `observed.wouldBe`), `exclude`, `describe` and `group`. The log is
+per process: each instance reports what it saw itself.
+
 ## License
 
 BSL-1.1 with named carveout against hosted observability platforms
@@ -193,20 +231,26 @@ import { computeCollector } from '@absolutejs/metrics/compute';
 import { Elysia } from 'elysia';
 
 const pool = createPool({
-    maxWorkers: 2,
-    reserveForeground: 'auto',
-    metrics: true
+	maxWorkers: 2,
+	reserveForeground: 'auto',
+	metrics: true
 });
 const registry = createMetricsRegistry();
-registry.register('reports', computeCollector(pool.metrics, {
-    labels: { pool: 'reports' }
-}));
+registry.register(
+	'reports',
+	computeCollector(pool.metrics, {
+		labels: { pool: 'reports' }
+	})
+);
 const token = process.env.METRICS_TOKEN?.trim();
 if (!token) throw new Error('Set METRICS_TOKEN before exposing metrics');
-const app = new Elysia().use(await metricsPlugin({
-    registry,
-    authorize: request => request.headers.get('authorization') === 'Bearer ' + token
-}));
+const app = new Elysia().use(
+	await metricsPlugin({
+		registry,
+		authorize: (request) =>
+			request.headers.get('authorization') === 'Bearer ' + token
+	})
+);
 ```
 
 Scrape `GET /metrics` with a bearer token over a private or TLS-protected
@@ -289,10 +333,10 @@ on each pool to include timings.
 ```ts
 const token = process.env.METRICS_TOKEN?.trim();
 const plugin = await metricsPlugin({
-    registry,
-    computeDashboard: !!token,
-    authorize: request => !!token &&
-        request.headers.get('authorization') === 'Bearer ' + token
+	registry,
+	computeDashboard: !!token,
+	authorize: (request) =>
+		!!token && request.headers.get('authorization') === 'Bearer ' + token
 });
 ```
 

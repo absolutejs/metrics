@@ -1,4 +1,11 @@
 import { computeFrames, computePage } from './dashboard';
+import {
+	recordCollection,
+	recordMetricsFailure,
+	recordMetricsProblem,
+	recordMetricsSuccess,
+	startMetricsWait
+} from './healthLog';
 /**
  * @absolutejs/metrics — Prometheus / OpenMetrics exposure for the
  * AbsoluteJS substrate.
@@ -83,34 +90,119 @@ export type MetricsRegistry = {
 	unregister: (source: string) => void;
 	/** Call every collector and return the flattened sample list. */
 	collect: () => Promise<MetricSample[]>;
-	/** Render every collector's output as Prometheus text. */
+	/**
+	 * Render every collector's output as Prometheus text. A source that fails
+	 * is left out and the others still render; `abs_metrics_source_up` tells
+	 * which. Throws only when every source failed.
+	 */
 	render: () => Promise<string>;
 	/** Operator visibility: which sources are wired right now. */
 	sources: () => string[];
 };
 
-export const createMetricsRegistry = (): MetricsRegistry => {
+export type MetricsRegistryOptions = {
+	/** How long one source may take. Default 10 seconds. */
+	timeoutMs?: number;
+};
+
+const DEFAULT_TIMEOUT_MS = 10_000;
+
+export const createMetricsRegistry = (
+	options: MetricsRegistryOptions = {}
+): MetricsRegistry => {
+	const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 	const collectors = new Map<string, MetricCollector>();
+	// A source that is still busy is waited for again, never started twice.
+	const running = new Map<MetricCollector, Promise<MetricSample[]>>();
+
+	const start = (collector: MetricCollector) => {
+		const busy = running.get(collector);
+		if (busy) return busy;
+		const samples = (async () => collector())().finally(() =>
+			running.delete(collector)
+		);
+		running.set(collector, samples);
+
+		return samples;
+	};
+	const within = async (samples: Promise<MetricSample[]>) => {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		try {
+			return await Promise.race([
+				samples,
+				new Promise<never>((_resolve, reject) => {
+					timer = setTimeout(
+						() => reject(new Error('[metrics] a source timed out')),
+						timeoutMs
+					);
+				})
+			]);
+		} finally {
+			clearTimeout(timer);
+		}
+	};
+	const readSource = async (source: string, collector: MetricCollector) => {
+		const done = startMetricsWait('sources');
+		try {
+			const samples = await within(start(collector));
+			for (const sample of samples) checkSample(sample);
+			recordMetricsSuccess('sources', source);
+
+			return samples;
+		} catch (error) {
+			recordMetricsFailure('sources', source, error);
+			throw error;
+		} finally {
+			done();
+		}
+	};
+	const readAll = () =>
+		Promise.allSettled(
+			[...collectors].map(([source, collector]) =>
+				readSource(source, collector)
+			)
+		);
 
 	return {
 		collect: async () => {
-			const out: MetricSample[] = [];
-			for (const [, collector] of collectors) {
-				const samples = await collector();
-				for (const sample of samples) out.push(sample);
-			}
-			return out;
+			const results = await readAll();
+
+			return results.flatMap((result) => {
+				if (result.status === 'rejected') throw result.reason;
+
+				return result.value;
+			});
 		},
 		register: (source, collector) => {
 			collectors.set(source, collector);
 		},
 		render: async () => {
-			const samples: MetricSample[] = [];
-			for (const [, collector] of collectors) {
-				const result = await collector();
-				for (const sample of result) samples.push(sample);
-			}
-			return renderPrometheus(samples);
+			const sources = [...collectors.keys()];
+			const results = await readAll();
+			const samples = results.flatMap((result) =>
+				result.status === 'fulfilled' ? result.value : []
+			);
+			noteSeries(samples);
+			const [first] = results;
+			if (
+				first?.status === 'rejected' &&
+				results.every((result) => result.status === 'rejected')
+			)
+				throw first.reason;
+
+			return renderPrometheus([
+				...samples,
+				...results.map((result, index) =>
+					gauge(
+						'abs_metrics_source_up',
+						result.status === 'fulfilled' ? 1 : 0,
+						{
+							help: '1 if the source could be read; 0 otherwise',
+							labels: { source: sources[index] ?? '' }
+						}
+					)
+				)
+			]);
 		},
 		sources: () => [...collectors.keys()],
 		unregister: (source) => {
@@ -135,15 +227,38 @@ const escapeLabelValue = (value: string): string =>
 const escapeHelp = (text: string): string =>
 	text.replaceAll('\\', '\\\\').replaceAll('\n', '\\n');
 
+/* Throws for a name or label a scraper would refuse the whole page over. */
+const checkSample = ({ family, labels, name }: MetricSample) => {
+	if (!NAME_PATTERN.test(name))
+		throw new Error(
+			`[metrics] invalid metric name "${name}" — must match /^[a-zA-Z_:][a-zA-Z0-9_:]*$/`
+		);
+	if (family !== undefined && !NAME_PATTERN.test(family))
+		throw new Error(
+			`[metrics] invalid metric family "${family}" — must match /^[a-zA-Z_:][a-zA-Z0-9_:]*$/`
+		);
+	for (const key of Object.keys(labels ?? {}))
+		if (!LABEL_NAME_PATTERN.test(key))
+			throw new Error(`[metrics] invalid label name "${key}"`);
+};
+
+/* Series a scraper can't tell apart, and values that are no number. */
+const noteSeries = (samples: readonly MetricSample[]) => {
+	const seen = new Set<string>();
+	let invalid = 0;
+	for (const { labels, name, value } of samples) {
+		seen.add(name + formatLabels(labels));
+		if (Number.isNaN(value)) invalid += 1;
+	}
+	recordCollection(invalid, samples.length - seen.size);
+};
+
 const formatLabels = (labels: Record<string, string> | undefined): string => {
 	if (labels === undefined) return '';
 	const entries = Object.entries(labels);
 	if (entries.length === 0) return '';
 	const parts: string[] = [];
 	for (const [key, value] of entries) {
-		if (!LABEL_NAME_PATTERN.test(key)) {
-			throw new Error(`[metrics] invalid label name "${key}"`);
-		}
 		parts.push(`${key}="${escapeLabelValue(value)}"`);
 	}
 	return `{${parts.join(',')}}`;
@@ -173,17 +288,8 @@ export const renderPrometheus = (samples: MetricSample[]): string => {
 	const groups = new Map<string, Group>();
 
 	for (const sample of samples) {
-		if (!NAME_PATTERN.test(sample.name)) {
-			throw new Error(
-				`[metrics] invalid metric name "${sample.name}" — must match /^[a-zA-Z_:][a-zA-Z0-9_:]*$/`
-			);
-		}
+		checkSample(sample);
 		const family = sample.family ?? sample.name;
-		if (!NAME_PATTERN.test(family)) {
-			throw new Error(
-				`[metrics] invalid metric family "${family}" — must match /^[a-zA-Z_:][a-zA-Z0-9_:]*$/`
-			);
-		}
 		let group = groups.get(family);
 		if (group === undefined) {
 			group = { rows: [], type: sample.type };
@@ -275,19 +381,32 @@ export async function metricsPlugin(
 		};
 		app = new mod.Elysia({ name: '@absolutejs/metrics' });
 	}
-	const authorize = async (request: Request) => {
-		if (
-			options.authorize !== undefined &&
-			!(await options.authorize(request))
-		) {
-			return options.onUnauthorized !== undefined
-				? options.onUnauthorized(request)
-				: new Response('Unauthorized', {
-						headers: { 'www-authenticate': 'Bearer' },
-						status: 401
-					});
+	const allowed = async (request: Request) => {
+		if (options.authorize === undefined) return true;
+		try {
+			const answer = await options.authorize(request);
+			recordMetricsSuccess('access', 'check');
+
+			return answer;
+		} catch (error) {
+			recordMetricsFailure('access', 'check', error);
+			throw error;
 		}
-		return undefined;
+	};
+	const authorize = async (request: Request) => {
+		if (await allowed(request)) {
+			recordMetricsSuccess('access', 'readers');
+
+			return undefined;
+		}
+		recordMetricsProblem('access', 'readers', 'rejected');
+
+		return options.onUnauthorized !== undefined
+			? options.onUnauthorized(request)
+			: new Response('Unauthorized', {
+					headers: { 'www-authenticate': 'Bearer' },
+					status: 401
+				});
 	};
 	if (options.computeDashboard) {
 		if (!options.authorize)
@@ -301,11 +420,15 @@ export async function metricsPlugin(
 			const headers = { 'cache-control': 'no-store' };
 			try {
 				const pools = computeFrames(await options.registry.collect());
+				recordMetricsSuccess('dashboard', 'data');
+
 				return Response.json(
 					{ instance, at: performance.now(), pools },
 					{ headers }
 				);
-			} catch {
+			} catch (error) {
+				recordMetricsFailure('dashboard', 'data', error);
+
 				return new Response(
 					'Cannot collect Compute metrics. Check collectors and unique pool labels.',
 					{ status: 503, headers }
