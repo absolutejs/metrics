@@ -1,0 +1,34 @@
+{
+  "algorithm": "Ed25519",
+  "trust": "Ephemeral signing key, local build only",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAHW44SJDKpfOGYzRHluLNHRE8YERDepZVfnOSnsv/v/E=\n-----END PUBLIC KEY-----\n",
+  "signed": {
+    "commit": "315dc52caa6c0b06ed3fe2c26ee3ec337f218bd5",
+    "tree": "fbbe1a727fcfe23e8a70dfaf3dc58f4f4b36ef0a",
+    "repository": "https://github.com/absolutejs/metrics.git",
+    "scope": "Local checks and signed package. CI builds independently.",
+    "platform": "linux",
+    "architecture": "x64",
+    "proof": {
+      "bun": "1.4.2",
+      "command": [
+        "bash",
+        "-c",
+        "set -e; bun install --frozen-lockfile; bun run check:package; systemd-run --user --wait --pipe --collect -p MemoryMax=640M -p MemorySwapMax=0 -p CPUQuota=200% -p TasksMax=112 -p LimitCORE=0 -p Delegate=yes -p DelegateSubgroup=server -p OOMPolicy=continue --working-directory=\"$PWD\" timeout 40 \"$(command -v bun)\" tests/isolated.integration.ts --benchmark; if [[ metrics != doctor && metrics != metrics ]];then bun run check:package;fi; bun pm pack --quiet --ignore-scripts --filename /tmp/abs-compute-audit-DCdvOB/metrics.tgz; sha256sum /tmp/abs-compute-audit-DCdvOB/metrics.tgz"
+      ],
+      "contractVersion": 1,
+      "createdAt": "2026-12-21T11:48:14.517Z",
+      "sourceTree": "fbbe1a727fcfe23e8a70dfaf3dc58f4f4b36ef0a",
+      "attestation": {
+        "algorithm": "ed25519",
+        "keyId": "7e595ba229d005778bb2f1b69d6f28be0f13c8318fbb2aff73cd9355e89087c7",
+        "signature": "k6m9Z84tcZ5P/EsR29oKET5Zy0hN4BXh+Ps/cEE15RKbmEzRewzWpSHvmO1jM/8JFYTs1eBHLVIP/kUKx4u9Bg=="
+      }
+    },
+    "artifact": "metrics.tgz",
+    "artifactSha256": "89be35e66c3d7c2f4af9d5743c6705d4ef0e43c1b1b3ebbc3f404b546974731a",
+    "logSha256": "584b1a958efc351a40ac499e2fb26d9c656f70528448ebefdb341560003025a7"
+  },
+  "artifactSignature": "pSNcXuSCUMwnH9+sKktCl0mk4QtVB/aEVuQs5N42wl25NjvA2jRFxhIpU8imXOat0V6/RZAlO2tRrqWE/eOHAg==",
+  "signatureOfCompactJson": "cZwN8Oh3FYTWJg41krrUPBWBmO21pe184OeNfOEqefgQYLVMBuG0Fy3lK3djebQIWpQ5MPgD/EskEZOgIdRABA=="
+}
