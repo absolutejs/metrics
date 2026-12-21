@@ -1,0 +1,33 @@
+{
+  "algorithm": "Ed25519",
+  "trust": "Ephemeral signing key, local build only",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEArGOotYgtOreOzOl8wDGmewRp8bMpZEKATJvH2/YQ8g8=\n-----END PUBLIC KEY-----\n",
+  "signed": {
+    "commit": "e7db67312391507a8378487e505f284bfb832d9b",
+    "tree": "dae6c04ecaf27e4f1824919028f60710f28ab30a",
+    "repository": "https://github.com/absolutejs/metrics.git",
+    "scope": "Local checks and signed package. CI builds independently.",
+    "platform": "linux",
+    "architecture": "x64",
+    "proof": {
+      "bun": "1.4.2",
+      "command": [
+        "bash",
+        "-c",
+        "export name=metrics; set -e; bun install --frozen-lockfile; bun run check:package; bun pm pack --quiet --ignore-scripts --filename \"$W/$name.tgz\"; sha256sum \"$W/$name.tgz\""
+      ],
+      "contractVersion": 1,
+      "createdAt": "2026-12-21T11:04:17.051Z",
+      "sourceTree": "dae6c04ecaf27e4f1824919028f60710f28ab30a",
+      "attestation": {
+        "algorithm": "ed25519",
+        "keyId": "24647ed3945063224fb4d042d7e3480928b994cc733cfdc492ddc59246ff05a4",
+        "signature": "iC90ZztfbgR4+39Qko88dCdrKjXLUp7B7N0ZjWxwJnDPNOdKiUjVM93u8JnNAMSiCQcUHZKQrY/94xY4WMCfAQ=="
+      }
+    },
+    "artifact": "metrics.tgz",
+    "artifactSha256": "88dbf65574e645e8f834a5ef23ba19517f25b96975e25e37e78051cdaf9053d5",
+    "logSha256": "47607aa1365b9645939a571c8bc5f0ebbb0f607a3169287b3e2af262f692eb06"
+  },
+  "signatureOfCompactJson": "9T6UWyOzIhdWf/iQn3VP+LMCuJ/ULVr6ser/caOqCoRfsOJdElsvusg4iodMOhy0P2001gw3bI1zuUkI4N9tAQ=="
+}
