@@ -5,6 +5,19 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Run trusted file collectors through bounded Compute pools and cancel work on registry timeout.",
+					"symbols": [
+						"createIsolatedCollector"
+					]
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.8.1"
+		},
+		{
+			"changes": [
+				{
 					"kind": "breaking",
 					"migration": {
 						"instruction": "Configure authorize for all dashboard routes. Only use publicScrape for explicitly anonymous scrapes. Review registry limits, source health and generic 503 responses in README.",

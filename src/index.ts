@@ -132,24 +132,33 @@ export const createMetricsRegistry = (
 			throw new Error('Too many active sources');
 		const gate = Promise.withResolvers<MetricSample[]>();
 
-		const result = within(gate.promise);
+		const run = Reflect.get(
+			collector,
+			Symbol.for('absolutejs.metrics.runWithSignal')
+		);
+		const controller =
+			typeof run === 'function' ? new AbortController() : undefined;
+		const result = within(gate.promise, controller);
 		running.set(collector, result);
 		// A timeout leaves the rejected promise installed until the actual work ends.
-		void (async () => collector())()
+		void (async () => (controller ? run(controller.signal) : collector()))()
 			.then(gate.resolve, gate.reject)
 			.finally(() => running.delete(collector));
 		return result;
 	};
-	const within = async (samples: Promise<MetricSample[]>) => {
+	const within = async (
+		samples: Promise<MetricSample[]>,
+		controller?: AbortController
+	) => {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		try {
 			return await Promise.race([
 				samples,
 				new Promise<never>((_resolve, reject) => {
-					timer = setTimeout(
-						() => reject(new Error('[metrics] a source timed out')),
-						timeoutMs
-					);
+					timer = setTimeout(() => {
+						reject(new Error('[metrics] a source timed out'));
+						controller?.abort();
+					}, timeoutMs);
 				})
 			]);
 		} finally {

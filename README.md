@@ -389,3 +389,67 @@ source means failure. collect() requires every registered source to succeed.
 Timed-out work stays isolated until settlement. Limits apply to registry
 processing and output. Bound collector allocations and label variation over
 time at the source. Deadlines cannot interrupt synchronous user code.
+
+## Isolated collectors
+
+Use an ordinary callback for cheap in-process snapshots. For an expensive
+read-only collector, use a local task module. Install Compute 0.13.1 or later
+in the 0.13 line if importing its task helper directly.
+
+```ts
+// report.ts
+import { defineTask } from '@absolutejs/compute';
+export default defineTask(import.meta.url, async () => [
+  { name: 'report_ready', type: 'gauge', value: 1 }
+]);
+```
+
+```ts
+import { createMetricsRegistry } from '@absolutejs/metrics';
+import { createIsolatedCollector } from '@absolutejs/metrics/isolated';
+
+const registry = createMetricsRegistry({ timeoutMs: 3000 });
+const report = createIsolatedCollector({
+  module: new URL('./report.ts', import.meta.url),
+  parent: '/sys/fs/cgroup/my-service',
+  timeoutMs: 2000
+});
+registry.register('report', report);
+// During shutdown or before replacing the source
+registry.unregister('report');
+await report.close();
+```
+
+For AbsoluteJS prepare or compile, use a static import of the side-effect-free
+task instead and pass its `report.url` to the module option. This lets the
+framework discover the task and package the file. Static import runs the
+module's top level in the host. Keep all expensive work in the handler.
+
+For the standalone URL form, ship the task module alongside the application. Use a trusted file URL
+configured by the host. The worker imports it separately and inherits server
+privileges and environment. Never accept user-supplied code or URLs. Fetch
+data inside the task. It cannot read live objects in the server heap.
+
+The default requires a delegated Linux cgroup v2 parent with CPU, memory
+and PID controllers enabled for children. Run the host in a separate child,
+enable cgroup.kill for helpers, and reserve aggregate capacity for all sources.
+Each collector owns a lazy single-worker pool with one waiting slot, 128 MiB
+of charged memory, swap disabled, 50% of a core and 48 tasks by default.
+Use memoryMiB, cpuPercent and maxTasks to adjust. Missing delegation fails
+closed. Explicit isolation 'trusted-process' or 'trusted-thread' omits hard
+limits and requires omitting the parent and resource options. Threads share
+the server memory budget.
+
+Register the returned function directly so the registry deadline cancels
+its job. Concurrent scrapes share one invocation per registry. The earlier
+of the registry timeout and the 5 second task timeout wins. Retirement can
+take longer than rejection. Avoid side effects. A timeout cannot undo them.
+Each worker checks maxReplyBytes (default 256 KiB) before returning a
+serialized result. Scrape budgets apply separately after decoding. Worker
+failures are masked and use the usual source health and total failure rules.
+Await close() even after a failure. Removing a registration alone leaves its
+pool open.
+
+Run `bun benchmarks/isolated.ts` to compare one cold scrape and 100 warm
+scrapes after ten warmups. Set METRICS_CGROUP to an already delegated
+parent to include capped processes.

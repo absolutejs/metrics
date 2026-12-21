@@ -5,6 +5,7 @@
     "": {
       "name": "@absolutejs/metrics",
       "dependencies": {
+        "@absolutejs/compute": "^0.13.1",
         "@absolutejs/handoff": "^0.1.2",
         "@absolutejs/manifest": "^0.10.0",
         "typebox": "^1.4.8",
@@ -30,6 +31,8 @@
   },
   "packages": {
     "@absolutejs/changelog": ["@absolutejs/changelog@0.9.1", "", { "dependencies": { "typescript": "^5.8.3" }, "bin": { "absolute-changelog": "dist/cli.js" } }, "sha512-IwTgqv/kf8jIdOQnQJaBvdo0a+fBy8jxdKf5dVXwXcEKxtIO7DH5Nssg1hR0alOBksw4vxn8WlLTa4qpvg7UaA=="],
+
+    "@absolutejs/compute": ["@absolutejs/compute@0.13.1", "", { "peerDependencies": { "elysia": "^2.0.0-rc.0" }, "optionalPeers": ["elysia"], "bin": { "absolute-compute": "dist/cli.js" } }, "sha512-KHCeTnknX0aUBCSbexjHoTZck1O1rhL2Z9a+/Zwv/e5MMu8Pasug1XA4G3wkUNS4YhVyF0Chn+IjDD4xzwEDRw=="],
 
     "@absolutejs/handoff": ["@absolutejs/handoff@0.1.2", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" } }, "sha512-Gp6/JAqKQbKESDm/3QLDh9t7QPbllz7u/vgmXrIR3WrPFAlAGOyjOwFLtRlR2xpFiqYv9tODi1NcJENsFoWK1Q=="],
 

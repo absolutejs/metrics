@@ -14,7 +14,7 @@ export const manifest = defineManifest<MetricsPluginOptions, MetricsRegistry>()(
 			accent: '#0ea5e9',
 			category: 'observability',
 			description:
-				'Prometheus / OpenMetrics exposure for the AbsoluteJS substrate: every package’s `metrics()` snapshot becomes `MetricSample[]` via per-source collectors (`@absolutejs/metrics/queue`, `/runtime`, `/sync`, …), and `metricsPlugin` serves the rendered text format for scrapers.',
+				'Prometheus / OpenMetrics exposure for the AbsoluteJS substrate: every package’s `metrics()` snapshot becomes `MetricSample[]` via per-source collectors (`@absolutejs/metrics/queue`, `/runtime`, `/sync`, …), and `metricsPlugin` serves the rendered text format for scrapers. For expensive tasks use createIsolatedCollector from @absolutejs/metrics/isolated with a delegated Linux cgroup parent.',
 			docsUrl: 'https://github.com/absolutejs/metrics',
 			name: '@absolutejs/metrics',
 			tagline:

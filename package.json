@@ -1,6 +1,6 @@
 {
 	"name": "@absolutejs/metrics",
-	"version": "0.8.0",
+	"version": "0.8.1",
 	"description": "Prometheus / OpenMetrics exposure for the AbsoluteJS substrate. Standardizes every package's metrics() shape into MetricSample[] + a Prometheus text-format renderer + an Elysia metricsPlugin. Per-source collectors as subpaths: runtime, router, egress, queue, compute, sync, secrets, rate-limit, audit, dispatch, errors, logs.",
 	"repository": {
 		"type": "git",
@@ -24,6 +24,11 @@
 			"types": "./dist/index.d.ts",
 			"import": "./dist/index.js",
 			"default": "./dist/index.js"
+		},
+		"./isolated": {
+			"types": "./dist/isolated.d.ts",
+			"import": "./dist/isolated.js",
+			"default": "./dist/isolated.js"
 		},
 		"./runtime": {
 			"types": "./dist/collectors/runtime.d.ts",
@@ -112,7 +117,7 @@
 		"dist"
 	],
 	"scripts": {
-		"build": "rm -rf dist && bun build src/index.ts src/collectors/runtime.ts src/collectors/router.ts src/collectors/egress.ts src/collectors/queue.ts src/collectors/compute.ts src/collectors/sync.ts src/collectors/secrets.ts src/collectors/rateLimit.ts src/collectors/audit.ts src/collectors/dispatch.ts src/collectors/errors.ts src/collectors/handoff.ts src/collectors/logs.ts src/health.ts src/manifest.ts --outdir dist --root src --sourcemap --target=bun --external @absolutejs/handoff --external elysia && tsc --project tsconfig.build.json && absolute-manifest emit",
+		"build": "rm -rf dist && bun build src/index.ts src/isolated.ts src/collectors/runtime.ts src/collectors/router.ts src/collectors/egress.ts src/collectors/queue.ts src/collectors/compute.ts src/collectors/sync.ts src/collectors/secrets.ts src/collectors/rateLimit.ts src/collectors/audit.ts src/collectors/dispatch.ts src/collectors/errors.ts src/collectors/handoff.ts src/collectors/logs.ts src/health.ts src/manifest.ts --outdir dist --root src --sourcemap --target=bun --external @absolutejs/compute --external @absolutejs/handoff --external elysia && tsc --project tsconfig.build.json && absolute-manifest emit",
 		"test": "bun test tests/",
 		"typecheck": "tsc --noEmit",
 		"format": "prettier --write \"./**/*.{ts,json,md}\"",
@@ -150,6 +155,7 @@
 		"typescript": "^5.9.0"
 	},
 	"dependencies": {
+		"@absolutejs/compute": "^0.13.1",
 		"@absolutejs/handoff": "^0.1.2",
 		"@absolutejs/manifest": "^0.10.0",
 		"typebox": "^1.4.8"
