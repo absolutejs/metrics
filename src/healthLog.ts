@@ -70,6 +70,14 @@ const count = (
 	added: Partial<MetricsHealthCounts>,
 	when: number
 ) => {
+	// Bound retained source names across repeated registration and removal.
+	if (!log.counts.has(name) && log.counts.size >= 2048) {
+		const oldest = log.counts.keys().next().value;
+		if (oldest !== undefined) {
+			log.counts.delete(oldest);
+			log.lastSuccess.delete(oldest);
+		}
+	}
 	const minutes = log.counts.get(name) ?? new Map();
 	log.counts.set(name, minutes);
 	const minute = Math.floor(when / MINUTE) * MINUTE;

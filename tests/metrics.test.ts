@@ -524,6 +524,7 @@ describe('metricsPlugin', () => {
 			}
 		};
 		await metricsPlugin({
+			publicScrape: true,
 			makeElysia: () => fakeApp,
 			path: '/observe',
 			registry
@@ -557,13 +558,14 @@ describe('metricsPlugin', () => {
 			}
 		};
 		await metricsPlugin({
+			publicScrape: true,
 			makeElysia: () => fakeApp,
 			registry
 		});
 		expect(registeredPath).toBe('/metrics');
 	});
 
-	test('returns 500 (with prometheus content-type) when a collector throws', async () => {
+	test('returns 503 (with prometheus content-type) when a collector throws', async () => {
 		const registry = createMetricsRegistry();
 		registry.register('broken', () => {
 			throw new Error('collector blew up');
@@ -583,17 +585,18 @@ describe('metricsPlugin', () => {
 			}
 		};
 		await metricsPlugin({
+			publicScrape: true,
 			makeElysia: () => fakeApp,
 			registry
 		});
 		const response = await handler!({
 			request: new Request('http://localhost/metrics')
 		});
-		expect(response.status).toBe(500);
+		expect(response.status).toBe(503);
 		expect(response.headers.get('content-type')).toBe(
 			PROMETHEUS_CONTENT_TYPE
 		);
-		expect(await response.text()).toContain('collector blew up');
+		expect(await response.text()).not.toContain('collector blew up');
 	});
 
 	test('authorizes before collecting and rejects without running sources', async () => {

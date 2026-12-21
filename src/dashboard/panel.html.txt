@@ -379,13 +379,12 @@
 					utilization and capacity guidance.
 				</p>
 				<form id="connect" autocomplete="off">
-					<label for="token">Metrics bearer token</label
+					<label for="token">Bearer token (leave blank to use your session)</label
 					><input
 						type="password"
 						id="token"
 						placeholder="METRICS_TOKEN"
 						autocomplete="off"
-						required
 					/><button class="primary" id="submit">Connect</button>
 				</form>
 				<p id="error" role="alert"></p>

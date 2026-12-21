@@ -89,7 +89,7 @@ registry.register(
 	logsCollector(() => logger.metrics())
 );
 
-const app = new Elysia().use(await metricsPlugin({ registry }));
+const app = new Elysia().use(await metricsPlugin({ registry, authorize: verifyMetricsReader }));
 //        GET /metrics → Prometheus text
 ```
 
@@ -340,9 +340,11 @@ const plugin = await metricsPlugin({
 });
 ```
 
-Visit `/metrics/compute` over HTTPS or loopback. Enter the token in the
-page, never in the URL. The sign-in shell is public. The data endpoint
-at `/metrics/compute/data` uses the same authorization as the scrape.
+Visit `/metrics/compute` over HTTPS or loopback. Browser navigation must
+already be authorized, for example by a verified session or an authenticated
+gateway supplying the header above. The shell, data and scrape all use the
+same check. Leave the token blank to use an existing same-origin session or
+enter a bearer token for the data request. Never put tokens in URLs.
 A custom scrape path replaces the `/metrics` prefix. The dashboard is off
 by default and requires an authorization callback. The built-in client
 uses bearer authentication. Disconnect or reload to forget the token.
@@ -368,3 +370,22 @@ service and Prometheus for fleet history. Pause to stop polling.
   testing lower Queue concurrency. If at least half the samples show free
   reserved capacity blocking work, check foreground demand before reducing
   the reservation. These are heuristics. No settings are changed.
+
+## Migration to 0.8
+
+Supply an authorize callback returning exactly true for allowed requests.
+Only use publicScrape: true on an intentionally anonymous or independently
+protected listener without a dashboard. An access exception or timeout
+(default authorizeTimeoutMs 5000) returns 503. A custom denial must return
+401 or 403. A failed scrape returns a generic 503.
+
+Registry defaults are maxSources 128, maxSamples 10000 application rows,
+maxBytes 4194304 including source status, and timeoutMs 10000 per source.
+Use positive integers up to 2147483647. Use static source names and at most
+32 labels per row with values up to 1024 UTF-16 units. The first valid source
+in registration order owns a series. A conflicting, invalid or over-budget
+source contributes no rows and reports abs_metrics_source_up 0. No surviving
+source means failure. collect() requires every registered source to succeed.
+Timed-out work stays isolated until settlement. Limits apply to registry
+processing and output. Bound collector allocations and label variation over
+time at the source. Deadlines cannot interrupt synchronous user code.

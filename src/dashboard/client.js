@@ -39,7 +39,6 @@ $('connect').onsubmit = (e) => {
 	e.preventDefault();
 	token = $('token').value.trim();
 	$('token').value = '';
-	if (!token) return;
 	$('submit').disabled = true;
 	show('error', '');
 	status('Connecting');
@@ -59,8 +58,8 @@ async function poll(id) {
 		url.search = url.hash = '';
 		url.pathname = url.pathname.replace(/\/$/, '') + '/data';
 		const response = await fetch(url, {
-			headers: { authorization: 'Bearer ' + token },
-			credentials: 'omit',
+			headers: token ? { authorization: 'Bearer ' + token } : {},
+			credentials: token ? 'omit' : 'same-origin',
 			redirect: 'error',
 			cache: 'no-store',
 			signal: AbortSignal.timeout(8000)

@@ -5,6 +5,28 @@
 		{
 			"changes": [
 				{
+					"kind": "breaking",
+					"migration": {
+						"instruction": "Configure authorize for all dashboard routes. Only use publicScrape for explicitly anonymous scrapes. Review registry limits, source health and generic 503 responses in README.",
+						"manual": true
+					},
+					"summary": "Bound scrape output, isolate invalid sources and require explicit access policies for scrapes and Compute dashboards.",
+					"symbols": [
+						"MetricsPluginOptions",
+						"MetricsRegistryOptions",
+						"createMetricsRegistry",
+						"metricsPlugin",
+						"renderPrometheus",
+						"histogram"
+					]
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.8.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "`@absolutejs/metrics/health`: checks for `@absolutejs/health` that tell whether every source can be read, whether metrics are still being collected, whether the collector is let in, whether metrics can be told apart, and whether the Compute dashboard has its data",
 					"symbols": [

@@ -88,8 +88,8 @@ export const manifest = defineManifest<MetricsPluginOptions, MetricsRegistry>()(
 						'// TODO: register a collector per source, e.g.',
 						"//   metricsRegistry.register('queue', queueCollector(() => worker.metrics()));",
 						'',
-						'// Mount with .use(metricsRoute) to expose the metrics page.',
-						'const metricsRoute = await metricsPlugin({ path: ${settings.path}, registry: metricsRegistry });'
+						'// Replace the deny-all guard with a verified access check before mounting.',
+						'const metricsRoute = await metricsPlugin({ authorize: () => false, path: ${settings.path}, registry: metricsRegistry });'
 					].join('\n'),
 					imports: [
 						{

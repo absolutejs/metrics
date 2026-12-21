@@ -12,7 +12,9 @@ import {
 
 test('the dashboard is opt-in and requires authorization', async () => {
 	const registry = createMetricsRegistry();
-	const app = new Elysia().use(await metricsPlugin({ registry }));
+	const app = new Elysia().use(
+		await metricsPlugin({ registry, publicScrape: true })
+	);
 	expect(
 		(await app.handle(new Request('http://localhost/metrics/compute')))
 			.status
@@ -85,7 +87,8 @@ test('custom-path shell contains no data and protected feed includes only Comput
 				headers: { authorization: token }
 			})
 		);
-	const html = await get();
+	expect((await get()).status).toBe(401);
+	const html = await get('', 'Bearer ok');
 	expect(html.headers.get('content-security-policy')).toContain(
 		"connect-src 'self'"
 	);

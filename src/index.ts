@@ -101,6 +101,12 @@ export type MetricsRegistry = {
 };
 
 export type MetricsRegistryOptions = {
+	/** Maximum registered sources. Default 128. */
+	maxSources?: number;
+	/** Total application samples per scrape. Default 10000. */
+	maxSamples?: number;
+	/** Total Prometheus bytes, including source status. Default 4 MiB. */
+	maxBytes?: number;
 	/** How long one source may take. Default 10 seconds. */
 	timeoutMs?: number;
 };
@@ -111,19 +117,28 @@ export const createMetricsRegistry = (
 	options: MetricsRegistryOptions = {}
 ): MetricsRegistry => {
 	const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+	const maxSources = options.maxSources ?? 128,
+		maxSamples = options.maxSamples ?? 10000,
+		maxBytes = options.maxBytes ?? 4194304;
+	if (![maxSources, maxSamples, maxBytes, timeoutMs].every(validLimit))
+		throw new RangeError('Invalid metrics limits');
 	const collectors = new Map<string, MetricCollector>();
-	// A source that is still busy is waited for again, never started twice.
+	// Retain a single waiter per busy source, even after a timeout.
 	const running = new Map<MetricCollector, Promise<MetricSample[]>>();
-
 	const start = (collector: MetricCollector) => {
 		const busy = running.get(collector);
 		if (busy) return busy;
-		const samples = (async () => collector())().finally(() =>
-			running.delete(collector)
-		);
-		running.set(collector, samples);
+		if (running.size >= maxSources)
+			throw new Error('Too many active sources');
+		const gate = Promise.withResolvers<MetricSample[]>();
 
-		return samples;
+		const result = within(gate.promise);
+		running.set(collector, result);
+		// A timeout leaves the rejected promise installed until the actual work ends.
+		void (async () => collector())()
+			.then(gate.resolve, gate.reject)
+			.finally(() => running.delete(collector));
+		return result;
 	};
 	const within = async (samples: Promise<MetricSample[]>) => {
 		let timer: ReturnType<typeof setTimeout> | undefined;
@@ -141,68 +156,74 @@ export const createMetricsRegistry = (
 			clearTimeout(timer);
 		}
 	};
-	const readSource = async (source: string, collector: MetricCollector) => {
-		const done = startMetricsWait('sources');
-		try {
-			const samples = await within(start(collector));
-			for (const sample of samples) checkSample(sample);
-			recordMetricsSuccess('sources', source);
-
-			return samples;
-		} catch (error) {
-			recordMetricsFailure('sources', source, error);
-			throw error;
-		} finally {
-			done();
-		}
-	};
-	const readAll = () =>
-		Promise.allSettled(
-			[...collectors].map(([source, collector]) =>
-				readSource(source, collector)
-			)
+	const readAll = async (strict: boolean) => {
+		const entries = [...collectors];
+		const results = await Promise.allSettled(
+			entries.map(async ([, collector]) => {
+				const done = startMetricsWait('sources');
+				try {
+					return await start(collector);
+				} finally {
+					done();
+				}
+			})
 		);
-
-	return {
-		collect: async () => {
-			const results = await readAll();
-
-			return results.flatMap((result) => {
-				if (result.status === 'rejected') throw result.reason;
-
-				return result.value;
+		const up = (source: string, ok: boolean) =>
+			gauge('abs_metrics_source_up', ok ? 1 : 0, {
+				help: '1 if the source could be read; 0 otherwise',
+				labels: { source }
 			});
-		},
+		const flags = entries.map(([key]) => up(key, false));
+		const accepted: MetricSample[] = [];
+		const admission = createAdmission(
+			maxSamples,
+			maxBytes - Buffer.byteLength(renderPrometheus(flags))
+		);
+		let failures = 0;
+		let duplicates = 0;
+		for (const [i, result] of results.entries()) {
+			const key = entries[i]![0];
+			try {
+				if (result.status === 'rejected') throw result.reason;
+				const batch = admission(result.value);
+				for (const sample of batch) accepted.push(sample);
+				flags[i] = up(key, true);
+				recordMetricsSuccess('sources', key);
+			} catch (error) {
+				failures++;
+				if (error instanceof DuplicateSeries) duplicates++;
+				recordMetricsFailure('sources', key, error);
+			}
+		}
+		if (!strict)
+			recordCollection(
+				accepted.filter((row) => Number.isNaN(row.value)).length,
+				duplicates
+			);
+		if (failures && (strict || failures === entries.length))
+			throw new Error('Metrics collection failed');
+		return strict ? accepted : [...accepted, ...flags];
+	};
+	return {
+		collect: () => readAll(true),
 		register: (source, collector) => {
+			if (
+				typeof source !== 'string' ||
+				!source.trim() ||
+				source.length > 128 ||
+				/[\r\n\0]/.test(source) ||
+				typeof collector !== 'function'
+			)
+				throw new Error('Invalid metrics source');
+			if (!collectors.has(source) && collectors.size >= maxSources)
+				throw new Error('Too many metrics sources');
 			collectors.set(source, collector);
 		},
 		render: async () => {
-			const sources = [...collectors.keys()];
-			const results = await readAll();
-			const samples = results.flatMap((result) =>
-				result.status === 'fulfilled' ? result.value : []
-			);
-			noteSeries(samples);
-			const [first] = results;
-			if (
-				first?.status === 'rejected' &&
-				results.every((result) => result.status === 'rejected')
-			)
-				throw first.reason;
-
-			return renderPrometheus([
-				...samples,
-				...results.map((result, index) =>
-					gauge(
-						'abs_metrics_source_up',
-						result.status === 'fulfilled' ? 1 : 0,
-						{
-							help: '1 if the source could be read; 0 otherwise',
-							labels: { source: sources[index] ?? '' }
-						}
-					)
-				)
-			]);
+			const text = renderPrometheus(await readAll(false));
+			if (Buffer.byteLength(text) > maxBytes)
+				throw new Error('Metrics output limit exceeded');
+			return text;
 		},
 		sources: () => [...collectors.keys()],
 		unregister: (source) => {
@@ -228,30 +249,159 @@ const escapeHelp = (text: string): string =>
 	text.replaceAll('\\', '\\\\').replaceAll('\n', '\\n');
 
 /* Throws for a name or label a scraper would refuse the whole page over. */
-const checkSample = ({ family, labels, name }: MetricSample) => {
-	if (!NAME_PATTERN.test(name))
-		throw new Error(
-			`[metrics] invalid metric name "${name}" — must match /^[a-zA-Z_:][a-zA-Z0-9_:]*$/`
-		);
-	if (family !== undefined && !NAME_PATTERN.test(family))
-		throw new Error(
-			`[metrics] invalid metric family "${family}" — must match /^[a-zA-Z_:][a-zA-Z0-9_:]*$/`
-		);
-	for (const key of Object.keys(labels ?? {}))
-		if (!LABEL_NAME_PATTERN.test(key))
-			throw new Error(`[metrics] invalid label name "${key}"`);
-};
-
-/* Series a scraper can't tell apart, and values that are no number. */
-const noteSeries = (samples: readonly MetricSample[]) => {
-	const seen = new Set<string>();
-	let invalid = 0;
-	for (const { labels, name, value } of samples) {
-		seen.add(name + formatLabels(labels));
-		if (Number.isNaN(value)) invalid += 1;
+const validLimit = (v: number) =>
+	Number.isSafeInteger(v) && v >= 1 && v <= 2147483647;
+const checkSample = ({
+	name,
+	family,
+	labels,
+	help,
+	type,
+	value
+}: MetricSample) => {
+	if (
+		typeof name !== 'string' ||
+		name.length > 256 ||
+		!NAME_PATTERN.test(name)
+	)
+		throw Error('invalid metric name');
+	if (
+		family !== undefined &&
+		(typeof family !== 'string' ||
+			family.length > 256 ||
+			!NAME_PATTERN.test(family) ||
+			(family !== name &&
+				(type !== 'histogram' ||
+					![
+						family + '_bucket',
+						family + '_count',
+						family + '_sum'
+					].includes(name))))
+	)
+		throw Error('invalid metric family');
+	if (
+		!['counter', 'gauge', 'histogram', 'untyped'].includes(type) ||
+		typeof value !== 'number' ||
+		(help !== undefined &&
+			(typeof help !== 'string' ||
+				help.length > 4096 ||
+				/[\r\0]/.test(help)))
+	)
+		throw Error('invalid metric metadata');
+	if (labels !== undefined) {
+		if (
+			!labels ||
+			typeof labels !== 'object' ||
+			Array.isArray(labels) ||
+			Object.keys(labels).length > 32
+		)
+			throw Error('invalid labels');
+		for (const [key, v] of Object.entries(labels)) {
+			if (
+				key.length > 128 ||
+				!LABEL_NAME_PATTERN.test(key) ||
+				key.startsWith('__')
+			)
+				throw Error('invalid label name');
+			if (typeof v !== 'string' || v.length > 1024 || /[\r\0]/.test(v))
+				throw Error('invalid label value');
+		}
 	}
-	recordCollection(invalid, samples.length - seen.size);
 };
+class DuplicateSeries extends Error {}
+type Definition = { type: MetricType; help?: string };
+const seriesKey = (row: MetricSample) =>
+	JSON.stringify([
+		row.name,
+		Object.entries(row.labels ?? {})
+			.filter(([, v]) => v !== '')
+			.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+	]);
+const checkDefinition = (row: MetricSample, previous?: Definition) => {
+	if (
+		previous &&
+		(row.type !== previous.type ||
+			(row.help !== undefined &&
+				previous.help !== undefined &&
+				row.help !== previous.help))
+	)
+		throw Error('Conflicting metric definition');
+};
+function createAdmission(remaining: number, bytes: number) {
+	const series = new Set<string>();
+	const families = new Map<string, Definition>();
+	const owners = new Map<string, string>();
+	return (input: MetricSample[]) => {
+		if (!Array.isArray(input) || input.length > remaining || bytes < 0)
+			throw Error('Metrics limit exceeded');
+		const pending = new Set<string>(),
+			defs = new Map<string, Definition>(),
+			names = new Map<string, string>();
+		const rows: MetricSample[] = [];
+		let used = 0;
+		for (const item of input) {
+			const { name, type, value, help, family, labels } = item;
+			const row = {
+				name,
+				type,
+				value,
+				help,
+				family,
+				labels:
+					labels === undefined
+						? undefined
+						: labels &&
+							  typeof labels === 'object' &&
+							  !Array.isArray(labels)
+							? { ...labels }
+							: labels
+			};
+			checkSample(row);
+			const group = family ?? name;
+			if (
+				group === 'abs_metrics_source_up' ||
+				name === 'abs_metrics_source_up'
+			)
+				throw Error('Reserved metric');
+			const key = seriesKey(row);
+			if (series.has(key) || pending.has(key))
+				throw new DuplicateSeries();
+			pending.add(key);
+			for (const id of [name, group]) {
+				const owner = names.get(id) ?? owners.get(id);
+				if (owner !== undefined && owner !== group)
+					throw Error('Conflicting metric family');
+				names.set(id, group);
+			}
+			const prev = defs.get(group) ?? families.get(group);
+			checkDefinition(row, prev);
+			defs.set(group, { type, help: help ?? prev?.help });
+			used += Buffer.byteLength(
+				name +
+					formatLabels(row.labels) +
+					' ' +
+					formatValue(value) +
+					'\n'
+			);
+			if (!prev)
+				used += Buffer.byteLength(
+					'# TYPE ' + group + ' ' + type + '\n'
+				);
+			if (help !== undefined && prev?.help === undefined)
+				used += Buffer.byteLength(
+					'# HELP ' + group + ' ' + escapeHelp(help) + '\n'
+				);
+			if (used > bytes) throw Error('Metrics byte limit exceeded');
+			rows.push(row);
+		}
+		for (const key of pending) series.add(key);
+		for (const [key, val] of defs) families.set(key, val);
+		for (const [key, val] of names) owners.set(key, val);
+		remaining -= rows.length;
+		bytes -= used;
+		return rows;
+	};
+}
 
 const formatLabels = (labels: Record<string, string> | undefined): string => {
 	if (labels === undefined) return '';
@@ -286,9 +436,13 @@ export const renderPrometheus = (samples: MetricSample[]): string => {
 		rows: string[];
 	};
 	const groups = new Map<string, Group>();
+	const seen = new Set<string>();
 
 	for (const sample of samples) {
 		checkSample(sample);
+		const key = seriesKey(sample);
+		if (seen.has(key)) throw new DuplicateSeries();
+		seen.add(key);
 		const family = sample.family ?? sample.name;
 		let group = groups.get(family);
 		if (group === undefined) {
@@ -296,8 +450,7 @@ export const renderPrometheus = (samples: MetricSample[]): string => {
 			if (sample.help !== undefined) group.help = sample.help;
 			groups.set(family, group);
 		}
-		// First-seen type + help win. Later samples with different types are
-		// suspicious but tolerable; we don't override.
+		checkDefinition(sample, group);
 		if (group.help === undefined && sample.help !== undefined) {
 			group.help = sample.help;
 		}
@@ -336,14 +489,18 @@ type ElysiaLike = {
 };
 
 export type MetricsPluginOptions = {
+	/** Explicitly allow anonymous access to the scrape only. */
+	publicScrape?: boolean;
+	/** Deadline for each access hook. Default 5000 ms. */
+	authorizeTimeoutMs?: number;
 	registry: MetricsRegistry;
 	/** Serve a Compute dashboard at <path>/compute. Requires authorize. */
 	computeDashboard?: boolean;
 	/** Default `'/metrics'`. */
 	path?: string;
 	/**
-	 * Optional request authorization. Runs before collection; return `false`
-	 * to reject the scrape. Omit only on a trusted/internal listener.
+	 * Request authorization. Runs before collection; return `false`
+	 * to reject the scrape. Omit only with publicScrape.
 	 */
 	authorize?: (request: Request) => boolean | Promise<boolean>;
 	/** Override the default 401 Bearer response for rejected scrapes. */
@@ -357,7 +514,7 @@ export type MetricsPluginOptions = {
 
 /**
  * Build an Elysia plugin exposing `GET <path>` rendering Prometheus
- * text. Mount with `app.use(metricsPlugin({ registry }))`.
+ * text. Mount with `app.use(metricsPlugin({ registry, authorize }))`.
  *
  * Async-by-construction so we can dynamically import Elysia (avoids
  * pulling it into bundles that don't need HTTP exposure).
@@ -372,6 +529,43 @@ export async function metricsPlugin(
 	options: MetricsPluginOptions
 ): Promise<ElysiaLike> {
 	const path = options.path ?? '/metrics';
+	const {
+		authorize: guard,
+		onUnauthorized,
+		publicScrape = false,
+		authorizeTimeoutMs = 5000,
+		computeDashboard = false,
+		registry
+	} = options;
+	if (
+		typeof path !== 'string' ||
+		!/^\/[A-Za-z0-9_./-]*$/.test(path) ||
+		path.includes('//') ||
+		path.split('/').some((segment) => segment === '.' || segment === '..')
+	)
+		throw Error('Invalid metrics path');
+	if (
+		!validLimit(authorizeTimeoutMs) ||
+		typeof computeDashboard !== 'boolean' ||
+		typeof publicScrape !== 'boolean' ||
+		(onUnauthorized !== undefined && typeof onUnauthorized !== 'function')
+	)
+		throw Error('Invalid metrics settings');
+	if (computeDashboard && typeof guard !== 'function')
+		throw Error('Compute dashboard requires authorize');
+	if (
+		publicScrape
+			? guard !== undefined || onUnauthorized !== undefined
+			: typeof guard !== 'function'
+	)
+		throw Error('Choose authorize or publicScrape');
+	if (
+		!registry ||
+		typeof registry.render !== 'function' ||
+		typeof registry.collect !== 'function'
+	)
+		throw Error('Invalid metrics registry');
+
 	let app: ElysiaLike;
 	if (options.makeElysia !== undefined) {
 		app = options.makeElysia();
@@ -381,45 +575,72 @@ export async function metricsPlugin(
 		};
 		app = new mod.Elysia({ name: '@absolutejs/metrics' });
 	}
-	const allowed = async (request: Request) => {
-		if (options.authorize === undefined) return true;
+	const deadline = async <T>(fn: () => T | Promise<T>) => {
+		let timer: ReturnType<typeof setTimeout> | undefined;
 		try {
-			const answer = await options.authorize(request);
-			recordMetricsSuccess('access', 'check');
-
-			return answer;
-		} catch (error) {
-			recordMetricsFailure('access', 'check', error);
-			throw error;
+			return await Promise.race([
+				Promise.resolve().then(fn),
+				new Promise<never>((_, reject) => {
+					timer = setTimeout(
+						() => reject(Error('Authorization timed out')),
+						authorizeTimeoutMs
+					);
+				})
+			]);
+		} finally {
+			clearTimeout(timer);
 		}
 	};
 	const authorize = async (request: Request) => {
-		if (await allowed(request)) {
-			recordMetricsSuccess('access', 'readers');
-
-			return undefined;
+		if (publicScrape) return;
+		const headers = { 'cache-control': 'no-store' };
+		try {
+			const answer = await deadline(() => guard!(request));
+			if (typeof answer !== 'boolean')
+				throw Error('Invalid access decision');
+			recordMetricsSuccess('access', 'check');
+			if (answer) {
+				recordMetricsSuccess('access', 'readers');
+				return;
+			}
+			recordMetricsProblem('access', 'readers', 'rejected');
+			if (onUnauthorized) {
+				const response = await deadline(() => onUnauthorized(request));
+				if (
+					response instanceof Response &&
+					[401, 403].includes(response.status)
+				) {
+					const copy = new Response(response.body, response);
+					copy.headers.set('cache-control', 'no-store');
+					return copy;
+				}
+			}
+			return new Response('Unauthorized', {
+				headers: { ...headers, 'www-authenticate': 'Bearer' },
+				status: 401
+			});
+		} catch (error) {
+			recordMetricsFailure('access', 'check', error);
+			return new Response('Access check unavailable', {
+				status: 503,
+				headers
+			});
 		}
-		recordMetricsProblem('access', 'readers', 'rejected');
-
-		return options.onUnauthorized !== undefined
-			? options.onUnauthorized(request)
-			: new Response('Unauthorized', {
-					headers: { 'www-authenticate': 'Bearer' },
-					status: 401
-				});
 	};
-	if (options.computeDashboard) {
-		if (!options.authorize)
-			throw new Error('Compute dashboard requires authorize');
+	if (computeDashboard) {
 		const base = path.replace(/\/$/, '') + '/compute';
 		const instance = crypto.randomUUID();
-		app.get(base, () => computePage());
+		app.get(
+			base,
+			async ({ request }) => (await authorize(request)) ?? computePage()
+		);
 		app.get(base + '/data', async ({ request }) => {
 			const denied = await authorize(request);
 			if (denied) return denied;
 			const headers = { 'cache-control': 'no-store' };
 			try {
-				const pools = computeFrames(await options.registry.collect());
+				const pools = computeFrames(await registry.collect());
+				if (!pools.length) throw Error('No Compute data');
 				recordMetricsSuccess('dashboard', 'data');
 
 				return Response.json(
@@ -440,21 +661,21 @@ export async function metricsPlugin(
 		const denied = await authorize(request);
 		if (denied) return denied;
 		try {
-			const body = await options.registry.render();
+			const body = await registry.render();
 			return new Response(body, {
 				headers: {
 					'cache-control': 'no-store',
 					'content-type': PROMETHEUS_CONTENT_TYPE
 				}
 			});
-		} catch (error) {
-			return new Response(
-				`# metrics collection failed: ${error instanceof Error ? error.message : String(error)}\n`,
-				{
-					headers: { 'content-type': PROMETHEUS_CONTENT_TYPE },
-					status: 500
-				}
-			);
+		} catch {
+			return new Response('# metrics collection failed\n', {
+				headers: {
+					'cache-control': 'no-store',
+					'content-type': PROMETHEUS_CONTENT_TYPE
+				},
+				status: 503
+			});
 		}
 	});
 	return app;
@@ -496,14 +717,24 @@ export const histogram = (
 	snapshot: HistogramSnapshot,
 	options: { help?: string; labels?: Record<string, string> } = {}
 ): MetricSample[] => {
+	if (
+		!Number.isSafeInteger(snapshot.count) ||
+		snapshot.count < 0 ||
+		!Number.isFinite(snapshot.sum)
+	)
+		throw Error('Invalid histogram snapshot');
 	if (options.labels?.le !== undefined)
 		throw new Error('[metrics] histogram labels cannot define "le"');
 	let previousBoundary = -Infinity;
 	let previousCount = 0;
 	const rows = snapshot.buckets.map((bucket) => {
-		if (bucket.le <= previousBoundary)
+		if (!Number.isFinite(bucket.le) || bucket.le <= previousBoundary)
 			throw new Error('[metrics] histogram boundaries must increase');
-		if (bucket.count < previousCount || bucket.count > snapshot.count)
+		if (
+			!Number.isSafeInteger(bucket.count) ||
+			bucket.count < previousCount ||
+			bucket.count > snapshot.count
+		)
 			throw new Error('[metrics] histogram counts must be cumulative');
 		previousBoundary = bucket.le;
 		previousCount = bucket.count;

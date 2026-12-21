@@ -57,7 +57,12 @@ const serve = async (
 			return app;
 		}
 	};
-	await metricsPlugin({ ...options, makeElysia: () => app, registry });
+	await metricsPlugin({
+		publicScrape: !options.authorize,
+		...options,
+		makeElysia: () => app,
+		registry
+	});
 
 	return async (path = '/metrics') => {
 		const handler = routes.get(path);
@@ -84,7 +89,7 @@ describe('a source that fails', () => {
 		expect(text).toContain('abs_metrics_source_up{source="good"} 1');
 		expect(text).toContain('abs_metrics_source_up{source="named wrong"} 0');
 		expect(text).not.toContain('secret-host');
-		expect(registry.collect()).rejects.toThrow('refused');
+		expect(registry.collect()).rejects.toThrow('Metrics collection failed');
 	});
 
 	test('by hanging is given up on, and never started twice', async () => {
@@ -122,7 +127,7 @@ describe('metrics health checks', () => {
 		};
 		await pass();
 		const registry = createMetricsRegistry();
-		registry.register('good', good);
+		registry.register('good', () => [gauge('abs_compute_capacity', 2)]);
 		const scrape = await serve(registry, {
 			authorize: () => true,
 			computeDashboard: true
@@ -206,7 +211,7 @@ describe('metrics health checks', () => {
 
 		const broken = await serve(registry, { authorize: bad });
 		for (let index = 0; index < 3; index += 1)
-			expect(broken()).rejects.toThrow();
+			expect((await broken()).status).toBe(503);
 		await Bun.sleep(1);
 		expect(await status('metrics_access')).toBe('fail');
 	});
@@ -253,9 +258,7 @@ describe('metrics health checks', () => {
 
 	test('a Compute dashboard without data fails', async () => {
 		const registry = createMetricsRegistry();
-		const pool = () => [gauge('abs_compute_capacity', 2)];
-		registry.register('one', pool);
-		registry.register('two', pool);
+		registry.register('one', good);
 		const scrape = await serve(registry, {
 			authorize: () => true,
 			computeDashboard: true

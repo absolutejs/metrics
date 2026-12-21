@@ -3,7 +3,7 @@ import page from './dashboard/panel.html.txt' with { type: 'text' };
 import model from './dashboard/model.js' with { type: 'text' };
 import client from './dashboard/client.js' with { type: 'text' };
 
-// The public shell contains no application data. Only same-origin, explicitly
+// The authenticated shell contains no application data. Only same-origin, explicitly
 // authorized requests may access the separate numeric feed.
 export function computePage() {
 	const nonce = crypto.randomUUID();
