@@ -336,6 +336,19 @@ const checkDefinition = (row: MetricSample, previous?: Definition) => {
 	)
 		throw Error('Conflicting metric definition');
 };
+function claimFamily(
+	name: string,
+	group: string,
+	names: Map<string, string>,
+	accepted?: ReadonlyMap<string, string>
+) {
+	for (const key of [name, group]) {
+		const owner = names.get(key) ?? accepted?.get(key);
+		if (owner !== undefined && owner !== group)
+			throw Error('Conflicting metric family');
+		names.set(key, group);
+	}
+}
 function createAdmission(remaining: number, bytes: number) {
 	const series = new Set<string>();
 	const families = new Map<string, Definition>();
@@ -376,12 +389,7 @@ function createAdmission(remaining: number, bytes: number) {
 			if (series.has(key) || pending.has(key))
 				throw new DuplicateSeries();
 			pending.add(key);
-			for (const id of [name, group]) {
-				const owner = names.get(id) ?? owners.get(id);
-				if (owner !== undefined && owner !== group)
-					throw Error('Conflicting metric family');
-				names.set(id, group);
-			}
+			claimFamily(name, group, names, owners);
 			const prev = defs.get(group) ?? families.get(group);
 			checkDefinition(row, prev);
 			defs.set(group, { type, help: help ?? prev?.help });
@@ -445,6 +453,7 @@ export const renderPrometheus = (samples: MetricSample[]): string => {
 		rows: string[];
 	};
 	const groups = new Map<string, Group>();
+	const owners = new Map<string, string>();
 	const seen = new Set<string>();
 
 	for (const sample of samples) {
@@ -453,6 +462,7 @@ export const renderPrometheus = (samples: MetricSample[]): string => {
 		if (seen.has(key)) throw new DuplicateSeries();
 		seen.add(key);
 		const family = sample.family ?? sample.name;
+		claimFamily(sample.name, family, owners);
 		let group = groups.get(family);
 		if (group === undefined) {
 			group = { rows: [], type: sample.type };

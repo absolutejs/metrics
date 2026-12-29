@@ -3,6 +3,7 @@ import { Elysia } from 'elysia';
 import {
 	createMetricsRegistry,
 	gauge,
+	histogram,
 	counter,
 	metricsPlugin,
 	renderPrometheus
@@ -102,4 +103,19 @@ test('missing, contradictory, throwing, stalled and nonboolean authorization fai
 		}
 	}
 	expect(collected).toBe(0);
+});
+
+test('plain rendering rejects a second family claiming histogram series in either order', () => {
+	const rows = histogram('latency', { count: 1, sum: 2, buckets: [] });
+	for (const suffix of ['sum', 'count', 'bucket']) {
+		const other = gauge('latency_' + suffix, 2, {
+			labels: { other: 'label' }
+		});
+		expect(() => renderPrometheus([...rows, other])).toThrow(
+			'Conflicting metric family'
+		);
+		expect(() => renderPrometheus([other, ...rows])).toThrow(
+			'Conflicting metric family'
+		);
+	}
 });

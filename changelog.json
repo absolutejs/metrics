@@ -5,6 +5,19 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "Reject histogram series names claimed by another metric family during direct Prometheus rendering, matching registry admission.",
+					"symbols": [
+						"renderPrometheus"
+					]
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.8.3"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Ship offline metrics diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
 				}
