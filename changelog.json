@@ -5,6 +5,19 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Review metric families, registry limits, collector callbacks, worker isolation, protected scrapes and health with Doctor.",
+					"symbols": [
+						"createMetricsRegistry"
+					]
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.8.4"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Reject histogram series names claimed by another metric family during direct Prometheus rendering, matching registry admission.",
 					"symbols": [
